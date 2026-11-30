@@ -1,0 +1,231 @@
+//! Cat towers: stats, placement on the grid, and targeting.
+//!
+//! Stats live in `data/towers.csv` (synced from the design sheet) and are
+//! compiled in, so the game never ships without them.
+
+use crate::bloon::Bloon;
+use crate::map::{GridPos, Map};
+
+const TOWERS_CSV: &str = include_str!("../../../data/towers.csv");
+
+/// Every cat covers a square of this many cells per side.
+pub const FOOTPRINT: i32 = 2;
+
+/// Fraction of total spent returned when selling.
+pub const SELL_RATE: f32 = 0.8;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatKind {
+    Dart,
+    Tack,
+    Ice,
+    Bomb,
+    Super,
+}
+
+impl CatKind {
+    pub const ALL: [CatKind; 5] = [
+        CatKind::Dart,
+        CatKind::Tack,
+        CatKind::Ice,
+        CatKind::Bomb,
+        CatKind::Super,
+    ];
+
+    fn from_name(s: &str) -> Option<Self> {
+        Some(match s {
+            "Dart" => CatKind::Dart,
+            "Tack" => CatKind::Tack,
+            "Ice" => CatKind::Ice,
+            "Bomb" => CatKind::Bomb,
+            "Super" => CatKind::Super,
+            _ => return None,
+        })
+    }
+
+    pub fn stats(self) -> CatStats {
+        all_stats()
+            .into_iter()
+            .find(|s| s.kind == self)
+            .expect("every cat kind has a row in data/towers.csv")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CatStats {
+    pub kind: CatKind,
+    pub cost: u32,
+    pub upgradable: bool,
+    pub range_cells: f32,
+    pub attack_interval_s: f32,
+    /// Only the Ice Cat freezes.
+    pub freeze_s: Option<f32>,
+}
+
+impl CatStats {
+    pub fn sell_value(&self) -> u32 {
+        (self.cost as f32 * SELL_RATE).round() as u32
+    }
+}
+
+/// Parse the embedded CSV. Panics on a malformed file, which the tests catch.
+pub fn all_stats() -> Vec<CatStats> {
+    TOWERS_CSV
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("tower,"))
+        .map(|line| {
+            let f: Vec<&str> = line.split(',').map(str::trim).collect();
+            let num = |i: usize| -> f32 {
+                f[i].parse().unwrap_or_else(|_| panic!("bad number in towers.csv: {line}"))
+            };
+            CatStats {
+                kind: CatKind::from_name(f[0])
+                    .unwrap_or_else(|| panic!("unknown cat in towers.csv: {}", f[0])),
+                cost: num(1) as u32,
+                upgradable: f[2] == "true",
+                range_cells: num(3),
+                attack_interval_s: num(4),
+                freeze_s: f.get(5).filter(|s| !s.is_empty()).map(|_| num(5)),
+            }
+        })
+        .collect()
+}
+
+/// BTD1 ice rule: a frozen bloon can only be popped by a Bomb Cat's blast.
+/// Darts, tacks/fur spikes and stars bounce off the ice.
+pub fn can_pop_frozen(kind: CatKind) -> bool {
+    kind == CatKind::Bomb
+}
+
+/// A placed cat. `at` is the top-left cell of its 2x2 tile.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cat {
+    pub kind: CatKind,
+    pub at: GridPos,
+    pub cooldown: f32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum PlaceError {
+    /// Part of the tile is off the map, on the path, or on scenery.
+    NotGrass,
+    /// Overlaps a cat that's already there.
+    Occupied,
+}
+
+impl Cat {
+    /// Centre of the 2x2 tile, in cell units (same space as bloon positions).
+    pub fn centre(&self) -> (f32, f32) {
+        let h = FOOTPRINT as f32 / 2.0;
+        (self.at.x as f32 + h, self.at.y as f32 + h)
+    }
+
+    pub fn cells(at: GridPos) -> impl Iterator<Item = GridPos> {
+        (0..FOOTPRINT).flat_map(move |dy| {
+            (0..FOOTPRINT).map(move |dx| GridPos::new(at.x + dx, at.y + dy))
+        })
+    }
+
+    fn overlaps(&self, at: GridPos) -> bool {
+        (self.at.x - at.x).abs() < FOOTPRINT && (self.at.y - at.y).abs() < FOOTPRINT
+    }
+
+    /// The bloon furthest along the route that's within range, if any.
+    pub fn target<'a>(&self, bloons: &'a [Bloon], map: &Map) -> Option<&'a Bloon> {
+        let (cx, cy) = self.centre();
+        let r = self.kind.stats().range_cells;
+        bloons
+            .iter()
+            .filter(|b| {
+                let (bx, by) = b.position(map);
+                (bx - cx).powi(2) + (by - cy).powi(2) <= r * r
+            })
+            .max_by(|a, b| a.distance.total_cmp(&b.distance))
+    }
+
+    /// Tick the cooldown. Returns true when the cat attacks this tick
+    /// (there's a target and the cooldown has run out).
+    pub fn ready(&mut self, dt: f32, has_target: bool) -> bool {
+        self.cooldown = (self.cooldown - dt).max(0.0);
+        if has_target && self.cooldown == 0.0 {
+            self.cooldown = self.kind.stats().attack_interval_s;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Check a 2x2 tile can take a new cat.
+pub fn can_place(map: &Map, cats: &[Cat], at: GridPos) -> Result<(), PlaceError> {
+    if !Cat::cells(at).all(|c| map.is_buildable(c)) {
+        return Err(PlaceError::NotGrass);
+    }
+    if cats.iter().any(|c| c.overlaps(at)) {
+        return Err(PlaceError::Occupied);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bloon::BloonTier;
+    use crate::maps::TRACK_1;
+
+    #[test]
+    fn csv_has_every_cat() {
+        let stats = all_stats();
+        for kind in CatKind::ALL {
+            assert_eq!(stats.iter().filter(|s| s.kind == kind).count(), 1, "{kind:?}");
+        }
+        assert_eq!(CatKind::Dart.stats().sell_value(), 200);
+        assert_eq!(CatKind::Ice.stats().freeze_s, Some(1.25));
+        assert_eq!(CatKind::Dart.stats().freeze_s, None);
+    }
+
+    #[test]
+    fn placement_rules() {
+        let map = Map::from_ascii(TRACK_1).unwrap();
+        let mut cats = vec![];
+        assert_eq!(can_place(&map, &cats, GridPos::new(6, 7)), Ok(()));
+        cats.push(Cat { kind: CatKind::Dart, at: GridPos::new(6, 7), cooldown: 0.0 });
+        // Overlapping by one cell.
+        assert_eq!(can_place(&map, &cats, GridPos::new(7, 8)), Err(PlaceError::Occupied));
+        // Right next to it is fine.
+        assert_eq!(can_place(&map, &cats, GridPos::new(8, 7)), Ok(()));
+        // Touching the path (column 10 is path).
+        assert_eq!(can_place(&map, &cats, GridPos::new(9, 7)), Err(PlaceError::NotGrass));
+        // Hanging off the map edge.
+        assert_eq!(can_place(&map, &cats, GridPos::new(31, 0)), Err(PlaceError::NotGrass));
+    }
+
+    #[test]
+    fn targets_the_bloon_furthest_along() {
+        let map = Map::from_ascii(TRACK_1).unwrap();
+        let cat = Cat { kind: CatKind::Dart, at: GridPos::new(6, 7), cooldown: 0.0 };
+        let mut near = Bloon::new(1, BloonTier::Red);
+        near.distance = 10.0;
+        let mut ahead = Bloon::new(2, BloonTier::Red);
+        ahead.distance = 18.0;
+        let mut far_away = Bloon::new(3, BloonTier::Red);
+        far_away.distance = 90.0;
+        let bloons = vec![near, ahead, far_away];
+        assert_eq!(cat.target(&bloons, &map).map(|b| b.id), Some(2));
+    }
+
+    #[test]
+    fn cooldown_matches_sheet() {
+        let mut cat = Cat { kind: CatKind::Dart, at: GridPos::new(6, 7), cooldown: 0.0 };
+        let dt = 1.0 / 60.0;
+        let mut shots = 0;
+        for _ in 0..(60 * 30) {
+            if cat.ready(dt, true) {
+                shots += 1;
+            }
+        }
+        // 30 seconds at one throw per 0.75s = 40 throws.
+        assert!((39..=41).contains(&shots), "{shots}");
+    }
+}

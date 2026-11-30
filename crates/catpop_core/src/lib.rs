@@ -3,6 +3,8 @@
 pub mod bloon;
 pub mod map;
 pub mod maps;
+pub mod tower;
 
 pub use bloon::{Bloon, BloonTier, Moved, Popped};
 pub use map::{Cell, GridPos, Map, MapError};
+pub use tower::{can_place, can_pop_frozen, Cat, CatKind, CatStats, PlaceError};
