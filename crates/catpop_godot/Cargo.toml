@@ -1,0 +1,11 @@
+[package]
+name = "catpop_godot"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+catpop_core = { path = "../catpop_core" }
+godot = "0.5"

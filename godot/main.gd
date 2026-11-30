@@ -1,0 +1,677 @@
+extends Node2D
+## BTD1--Cats: draws the game and handles input. All rules live in Rust
+## (CatGame, from the catpop_godot extension); this script only draws state
+## and forwards taps.
+
+# ---------------------------------------------------------------- layout
+const W := 844.0
+const H := 390.0
+const BAR_H := 104.0
+const CELL_PX := 20.0              # cell size in the 640x480 map space
+var map_scale := 1.0               # map space -> screen
+var map_origin := Vector2.ZERO     # top-left of the map on screen
+
+# ---------------------------------------------------------------- data
+const KIND_NAMES := ["Dart", "Tack", "Ice", "Bomb", "Super"]
+const FUR := [Color("#EF9F27"), Color("#B4B2A9"), Color("#E6F1FB"), Color("#444441"), Color("#F4C0D1")]
+const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2C2A"), Color("#993556")]
+const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0")]
+const TIER_COLORS := [Color("#E24B4A"), Color("#EF9F27"), Color("#FAC775"), Color("#639922"),
+	Color("#378ADD"), Color("#534AB7"), Color("#D4537E"), Color("#2C2C2A"), Color("#F1EFE8")]
+const TIER_NAMES := ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Black", "White"]
+const INK := Color("#2C2C2A")
+const PAPER := Color("#F1EFE8")
+const GREEN := Color("#1D9E75")
+
+var game: CatGame
+var font: Font
+var acc := 0.0
+var fast := false
+var paused_for_settings := false
+
+# UI state
+var placing := -1                  # cat kind being placed, or -1
+var hover_cell := Vector2i(-99, -99)
+var selected := 0                  # selected cat id, or 0
+var show_settings := false
+var sound_on := true
+var music_on := true
+var comment := ""
+var comment_t := 0.0
+var banner := ""
+var banner_t := 0.0
+
+# per-cat animation state, keyed by cat id
+var swing := {}                    # arm swing 0..1
+var which_arm := {}                # Super Cat alternates paws
+var mood := {}                     # "scared"/"sneeze" -> seconds left
+var effects := []                  # [type, pos(map px), radius_px, t, max, color]
+
+# clickable rects, rebuilt every frame: [Rect2, action, arg]
+var hits := []
+
+
+func _ready() -> void:
+	game = CatGame.new()
+	font = ThemeDB.fallback_font
+	_layout()
+
+
+func _layout() -> void:
+	var avail := Vector2(W, H - BAR_H - 10.0)
+	map_scale = min(avail.x / 640.0, avail.y / 480.0)
+	var size := Vector2(640, 480) * map_scale
+	map_origin = Vector2((W - size.x) / 2.0, 6.0)
+
+
+func _process(delta: float) -> void:
+	if not show_settings:
+		acc += delta * (2.0 if fast else 1.0)
+		var step: float = game.step_seconds()
+		var n := int(acc / step)
+		if n > 0:
+			acc -= n * step
+			game.advance(min(n, 12))
+	_handle_events()
+	_tick_animations(delta)
+	queue_redraw()
+
+
+func _handle_events() -> void:
+	for e in game.take_events():
+		match e["type"]:
+			"round_started":
+				if e["comment"] != "":
+					comment = e["comment"]
+					comment_t = 6.0
+			"round_cleared":
+				banner = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
+				banner_t = 2.5
+				fast = false
+			"attacked":
+				var id: int = e["cat"]
+				match int(e["kind"]):
+					0, 3:
+						swing[id] = 1.0
+					4:
+						swing[id] = 1.0
+						which_arm[id] = 1 - which_arm.get(id, 0)
+					1:
+						mood[id] = ["scared", 0.45]
+					2:
+						mood[id] = ["sneeze", 0.6]
+			"popped":
+				var tier: int = e["tier"]
+				_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.25, TIER_COLORS[tier])
+			"froze":
+				_fx("frost", Vector2(e["x"], e["y"]) * CELL_PX, e["radius"] * CELL_PX, 0.45, Color("#B5D4F4"))
+			"blast":
+				_fx("blast", Vector2(e["x"], e["y"]) * CELL_PX, e["radius"] * CELL_PX, 0.35, Color("#EF9F27"))
+			"won":
+				banner = "You won! All 50 rounds cleared"
+				banner_t = 999.0
+			"lost":
+				banner = "Out of lives"
+				banner_t = 999.0
+
+
+func _fx(kind: String, pos: Vector2, radius: float, life: float, col: Color) -> void:
+	effects.append([kind, pos, radius, 0.0, life, col])
+
+
+func _tick_animations(delta: float) -> void:
+	for id in swing.keys():
+		swing[id] = max(0.0, swing[id] - delta * 5.0)
+	for id in mood.keys():
+		mood[id][1] -= delta
+		if mood[id][1] <= 0.0:
+			mood.erase(id)
+	for f in effects:
+		f[3] += delta
+	effects = effects.filter(func(f): return f[3] < f[4])
+	comment_t = max(0.0, comment_t - delta)
+	if banner_t < 900.0:
+		banner_t = max(0.0, banner_t - delta)
+
+
+# ================================================================== input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		hover_cell = _cell_at(event.position)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_tap(event.position)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		placing = -1
+		selected = 0
+		show_settings = false
+
+
+func _cell_at(p: Vector2) -> Vector2i:
+	var m := (p - map_origin) / map_scale / CELL_PX
+	return Vector2i(floori(m.x), floori(m.y))
+
+
+func _tile_for(p: Vector2) -> Vector2i:
+	# 2x2 tile centred on the pointer
+	var m := (p - map_origin) / map_scale / CELL_PX
+	return Vector2i(roundi(m.x) - 1, roundi(m.y) - 1)
+
+
+func _tap(p: Vector2) -> void:
+	for h in hits:
+		if h[0].has_point(p):
+			_do(h[1], h[2])
+			return
+	if show_settings:
+		return
+	var in_map := Rect2(map_origin, Vector2(640, 480) * map_scale).has_point(p)
+	if not in_map:
+		placing = -1
+		selected = 0
+		return
+	if placing >= 0:
+		var t := _tile_for(p)
+		if game.place(placing, t.x, t.y) != 0:
+			placing = -1
+		return
+	var c := _cell_at(p)
+	selected = game.cat_at(c.x, c.y)
+
+
+func _do(action: String, arg) -> void:
+	match action:
+		"shop":
+			selected = 0
+			if placing == arg:
+				placing = -1
+			elif game.money() >= game.cat_cost(arg) and game.phase() < 2:
+				placing = arg
+		"play":
+			if game.phase() == 0:
+				game.start_round()
+				fast = false
+			elif game.phase() == 1:
+				fast = not fast
+		"settings":
+			show_settings = true
+			placing = -1
+		"close_settings":
+			show_settings = false
+		"sound":
+			sound_on = not sound_on
+		"music":
+			music_on = not music_on
+		"restart":
+			game.reset()
+			_reset_ui()
+		"quit":
+			get_tree().quit()
+		"close_card":
+			selected = 0
+		"upgrade":
+			game.upgrade(selected, arg)
+		"sell":
+			game.sell(selected)
+			selected = 0
+
+
+func _reset_ui() -> void:
+	placing = -1
+	selected = 0
+	show_settings = false
+	fast = false
+	banner = ""
+	banner_t = 0.0
+	comment_t = 0.0
+	effects.clear()
+	swing.clear()
+	mood.clear()
+
+
+# ================================================================== drawing
+
+func _draw() -> void:
+	hits.clear()
+	_draw_map()
+	_draw_cats()
+	_draw_bloons()
+	_draw_projectiles()
+	_draw_effects()
+	_draw_placing()
+	_draw_top()
+	_draw_bar()
+	if selected != 0:
+		_draw_card()
+	if show_settings:
+		_draw_settings()
+
+
+func mp(v: Vector2) -> Vector2:
+	# map-space px -> screen
+	return map_origin + v * map_scale
+
+
+func cp(v: Vector2) -> Vector2:
+	# cell units -> screen
+	return mp(v * CELL_PX)
+
+
+func _ellipse(c: Vector2, r: Vector2, col: Color, outline := Color(0, 0, 0, 0), w := 1.0) -> void:
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := TAU * i / 24.0
+		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	draw_colored_polygon(pts, col)
+	if outline.a > 0.0:
+		pts.append(pts[0])
+		draw_polyline(pts, outline, w, true)
+
+
+func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	draw_string(font, pos, s, align, width, size, col)
+
+
+func _box(r: Rect2, fill: Color, border := Color(0, 0, 0, 0), bw := 1.0) -> void:
+	draw_rect(r, fill)
+	if border.a > 0.0:
+		draw_rect(r, border, false, bw)
+
+
+func _draw_map() -> void:
+	var r := Rect2(map_origin, Vector2(640, 480) * map_scale)
+	draw_rect(r, Color("#B8D98C"))
+	var route: PackedVector2Array = game.route()
+	var pts := PackedVector2Array()
+	pts.append(cp(route[0] - Vector2(0.5, 0)))
+	for v in route:
+		pts.append(cp(v))
+	pts.append(cp(route[route.size() - 1] - Vector2(0, 0.5)))
+	draw_polyline(pts, Color("#9E9C94"), 24 * map_scale)
+	draw_polyline(pts, Color("#C9C6BC"), 18 * map_scale)
+	# light grid while playing; strong grid while placing
+	var strong := placing >= 0
+	var gc := Color(0.09, 0.2, 0.02, 0.45) if strong else Color(1, 1, 1, 0.28)
+	var w: int = game.map_width()
+	var h: int = game.map_height()
+	for x in w + 1:
+		draw_line(cp(Vector2(x, 0)), cp(Vector2(x, h)), gc, 1.4 if strong else 1.0)
+	for y in h + 1:
+		draw_line(cp(Vector2(0, y)), cp(Vector2(w, y)), gc, 1.4 if strong else 1.0)
+
+
+func _draw_cat_face(c: Vector2, s: float, k: int, m: String) -> void:
+	# A cat head centred at c, s = scale (1.0 ~ 40px wide).
+	var fur: Color = FUR[k]
+	var dark: Color = DARK[k]
+	var inner: Color = INNER[k]
+	if k == 4:   # Super Cat cape
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 6) * s, c + Vector2(12, 6) * s,
+			c + Vector2(17, 24) * s, c + Vector2(-17, 24) * s]), Color("#E24B4A"))
+	if m == "scared":
+		for i in 16:
+			var a := TAU * i / 16.0
+			var l := 22.0 if i % 2 else 26.0
+			var tip := c + Vector2(cos(a), sin(a)) * l * s
+			var n := Vector2(-sin(a), cos(a)) * 3.5 * s
+			var base := c + Vector2(cos(a), sin(a)) * 11.0 * s
+			draw_colored_polygon(PackedVector2Array([tip, base + n, base - n]), fur)
+	# body
+	_ellipse(c + Vector2(0, 14) * s, Vector2(11, 7) * s, fur, dark, 1.2)
+	# ears
+	if m == "scared":
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -2) * s, c + Vector2(-17, -12) * s, c + Vector2(-5, -8) * s]), fur)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(15, -2) * s, c + Vector2(17, -12) * s, c + Vector2(5, -8) * s]), fur)
+	else:
+		for side in [-1.0, 1.0]:
+			draw_colored_polygon(PackedVector2Array([c + Vector2(13 * side, -4) * s, c + Vector2(11 * side, -18) * s, c + Vector2(2 * side, -10) * s]), fur)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(10.5 * side, -7) * s, c + Vector2(9.5 * side, -14) * s, c + Vector2(5 * side, -10) * s]), inner)
+	# head
+	_ellipse(c + Vector2(0, -1) * s, Vector2(15, 13) * s, fur, dark, 1.2)
+	# markings
+	if k == 0:
+		for dx in [-3.0, 0.0, 3.0]:
+			draw_line(c + Vector2(dx, -13) * s, c + Vector2(dx * 0.7, -9) * s, dark, 1.6 * s)
+	elif k == 2:
+		draw_line(c + Vector2(0, -13) * s, c + Vector2(0, -7) * s, Color("#378ADD"), 1.4 * s)
+		draw_line(c + Vector2(-2.6, -11.5) * s, c + Vector2(2.6, -8.5) * s, Color("#378ADD"), 1.4 * s)
+		draw_line(c + Vector2(2.6, -11.5) * s, c + Vector2(-2.6, -8.5) * s, Color("#378ADD"), 1.4 * s)
+	elif k == 4:
+		_star(c + Vector2(0, -10) * s, 3.5 * s, Color("#FAC775"))
+	# eyes
+	var eye := Color("#FAC775") if k == 3 else INK
+	if m == "scared":
+		for side in [-1.0, 1.0]:
+			draw_circle(c + Vector2(6 * side, -1) * s, 4.0 * s, Color.WHITE)
+			draw_circle(c + Vector2(6 * side, -1) * s, 1.3 * s, INK)
+		_ellipse(c + Vector2(0, 7) * s, Vector2(2.6, 3.2) * s, Color("#72243E"))
+	elif m == "sneeze":
+		for side in [-1.0, 1.0]:
+			draw_polyline(PackedVector2Array([c + Vector2(side * 9.5, 0) * s, c + Vector2(side * 6, -3) * s, c + Vector2(side * 2.5, 0) * s]), dark, 1.6 * s)
+		_ellipse(c + Vector2(0, 7) * s, Vector2(3.5, 2.8) * s, Color("#72243E"))
+	else:
+		for side in [-1.0, 1.0]:
+			_ellipse(c + Vector2(6 * side, -1) * s, Vector2(2.4, 3.2) * s, eye)
+			draw_circle(c + Vector2(6 * side + 0.8, -2.2) * s, 0.9 * s, Color.WHITE)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-1.5, 3.5) * s, c + Vector2(1.5, 3.5) * s, c + Vector2(0, 5.2) * s]), Color("#ED93B1"))
+
+
+func _star(c: Vector2, r: float, col: Color, rot := 0.0) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var a := rot - PI / 2.0 + TAU * i / 10.0
+		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
+	draw_colored_polygon(pts, col)
+
+
+func _draw_arm(shoulder: Vector2, angle: float, s: float, k: int, item: String) -> void:
+	var paw := shoulder + Vector2(cos(angle), sin(angle)) * 11.0 * s
+	draw_line(shoulder, paw, DARK[k], 5.5 * s)
+	draw_line(shoulder, paw, FUR[k], 4.0 * s)
+	var dir := Vector2(cos(angle), sin(angle))
+	if item == "dart":
+		var tip := paw + dir * 8.0 * s
+		draw_line(paw - dir * 3.0 * s, tip, Color("#5F5E5A"), 1.6 * s)
+		draw_circle(paw - dir * 3.0 * s, 1.6 * s, Color("#E24B4A"))
+	elif item == "bomb":
+		draw_circle(paw + dir * 4.0 * s, 4.0 * s, INK)
+	elif item == "star":
+		_star(paw + dir * 4.0 * s, 3.0 * s, Color("#FAC775"))
+	draw_circle(paw, 2.8 * s, FUR[k])
+
+
+func _draw_cats() -> void:
+	var cats: PackedFloat32Array = game.cats()
+	var s := map_scale * 1.0
+	for i in range(0, cats.size(), 9):
+		var id := int(cats[i])
+		var k := int(cats[i + 1])
+		var tile := Vector2(cats[i + 2], cats[i + 3])
+		var aim: float = cats[i + 4]
+		var centre := cp(tile + Vector2(1, 1))
+		if id == selected:
+			draw_arc(centre, cats[i + 7] * CELL_PX * map_scale, 0, TAU, 64, DARK[k], 2.0)
+			draw_circle(centre, cats[i + 7] * CELL_PX * map_scale, Color(FUR[k], 0.12))
+			draw_rect(Rect2(cp(tile), Vector2(2, 2) * CELL_PX * map_scale), Color.WHITE, false, 2.0)
+		var m := ""
+		if mood.has(id):
+			m = mood[id][0]
+		_draw_cat_face(centre, s, k, m)
+		var sw: float = swing.get(id, 0.0)
+		if k == 0 or k == 3:
+			var item := "" if sw > 0.4 else ("dart" if k == 0 else "bomb")
+			_draw_arm(centre + Vector2(7, 6) * s, aim - sw * 1.3, s, k, item)
+		elif k == 4:
+			var a: int = which_arm.get(id, 0)
+			_draw_arm(centre + Vector2(-7, 6) * s, aim - (sw * 1.1 if a == 0 else 0.0), s, k, "" if (a == 0 and sw > 0.4) else "star")
+			_draw_arm(centre + Vector2(7, 6) * s, aim - (sw * 1.1 if a == 1 else 0.0), s, k, "" if (a == 1 and sw > 0.4) else "star")
+		elif k == 2 and m == "sneeze":
+			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
+
+
+func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool) -> void:
+	var col: Color = TIER_COLORS[tier]
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 1.05), c + Vector2(-r * 0.3, r * 1.5), c + Vector2(r * 0.3, r * 1.5)]), col)
+	_ellipse(c, Vector2(r * 0.85, r), col, Color("#378ADD") if frozen else Color("#444441"), 2.0 if frozen else 1.0)
+	_ellipse(c + Vector2(-r * 0.3, -r * 0.4), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.6))
+	if frozen:
+		_ellipse(c, Vector2(r * 1.15, r * 1.3), Color(0.71, 0.83, 0.96, 0.45))
+
+
+func _draw_bloons() -> void:
+	var b: PackedFloat32Array = game.bloons()
+	for i in range(0, b.size(), 4):
+		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), b[i + 3] > 0.5)
+
+
+func _draw_projectiles() -> void:
+	var p: PackedFloat32Array = game.projectiles()
+	for i in range(0, p.size(), 6):
+		var k := int(p[i])
+		var pos := cp(Vector2(p[i + 1], p[i + 2]))
+		var dir := Vector2(p[i + 3], p[i + 4])
+		match k:
+			0:
+				draw_line(pos - dir * 9 * map_scale, pos, Color("#5F5E5A"), 2.5)
+				draw_circle(pos - dir * 9 * map_scale, 2.0, Color("#E24B4A"))
+			1:
+				_star(pos, 5.0 * map_scale, Color("#FAC775"), Time.get_ticks_msec() / 80.0)
+			2:
+				var n := Vector2(-dir.y, dir.x) * 3.0 * map_scale
+				draw_colored_polygon(PackedVector2Array([pos + dir * 6 * map_scale, pos - dir * 4 * map_scale + n, pos - dir * 4 * map_scale - n]), FUR[1])
+			3:
+				var f: float = p[i + 5]
+				var lift := 60.0 * 4.0 * f * (1.0 - f) * map_scale
+				_ellipse(pos + Vector2(0, 4), Vector2(6, 2.5) * map_scale, Color(0, 0, 0, 0.25))
+				draw_circle(pos - Vector2(0, lift), 6.0 * map_scale, INK)
+				draw_circle(pos - Vector2(-3, lift + 7) * map_scale, 1.6 * map_scale, Color("#EF9F27"))
+
+
+func _draw_effects() -> void:
+	for f in effects:
+		var t: float = f[3] / f[4]
+		var pos := mp(f[1])
+		var col: Color = f[5]
+		match f[0]:
+			"pop":
+				draw_arc(pos, (4.0 + 30.0 * t) * map_scale, 0, TAU, 20, Color(col, 1.0 - t), 2.0)
+			"frost":
+				draw_circle(pos, f[2] * map_scale * t, Color(col, 0.45 * (1.0 - t)))
+				draw_arc(pos, f[2] * map_scale * t, 0, TAU, 40, Color("#378ADD", 1.0 - t), 1.5)
+			"blast":
+				draw_circle(pos, max(4.0, f[2] * map_scale * t), Color(col, 0.5 * (1.0 - t)))
+				draw_arc(pos, max(4.0, f[2] * map_scale * t), 0, TAU, 32, Color("#D85A30", 1.0 - t), 2.0)
+
+
+func _draw_placing() -> void:
+	if placing < 0:
+		return
+	# path and taken tiles tinted red
+	var mouse := get_viewport().get_mouse_position()
+	var t := _tile_for(mouse)
+	var ok: bool = game.can_place(placing, t.x, t.y)
+	var cats: PackedFloat32Array = game.cats()
+	for i in range(0, cats.size(), 9):
+		draw_rect(Rect2(cp(Vector2(cats[i + 2], cats[i + 3])), Vector2(2, 2) * CELL_PX * map_scale), Color(0.64, 0.18, 0.18, 0.22))
+	var route: PackedVector2Array = game.route()
+	for v in route:
+		draw_rect(Rect2(cp(v - Vector2(0.5, 0.5)), Vector2.ONE * CELL_PX * map_scale), Color(0.64, 0.18, 0.18, 0.2))
+	if Rect2(map_origin, Vector2(640, 480) * map_scale).has_point(mouse):
+		var centre := cp(Vector2(t) + Vector2(1, 1))
+		var r: float = game.cat_range(placing) * CELL_PX * map_scale
+		var col := Color("#1D9E75") if ok else Color("#E24B4A")
+		draw_circle(centre, r, Color(col, 0.12))
+		draw_arc(centre, r, 0, TAU, 64, col, 2.0)
+		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), Color(col, 0.5))
+		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
+		_draw_cat_face(centre, map_scale, placing, "")
+	var msg := "Drop the %s Cat on any green 2×2 spot" % KIND_NAMES[placing]
+	var wdt := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24
+	var br := Rect2(Vector2((W - wdt) / 2.0, 40), Vector2(wdt, 22))
+	_box(br, Color.WHITE, Color("#0F6E56"))
+	_text(br.position + Vector2(12, 16), msg, 13, Color("#085041"))
+
+
+func _draw_top() -> void:
+	var s := "Round %d / %d" % [game.round(), game.total_rounds()]
+	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 32
+	var r := Rect2(Vector2((W - w) / 2.0, 8), Vector2(w, 28))
+	_box(r, INK)
+	_text(r.position + Vector2(16, 20), s, 18, Color.WHITE)
+	if comment_t > 0.0:
+		var cw := minf(420.0, font.get_string_size(comment, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28)
+		var cr := Rect2(Vector2((W - cw) / 2.0, 70), Vector2(cw, 26))
+		_box(cr, Color.WHITE, Color("#D3D1C7"))
+		_text(cr.position + Vector2(14, 18), comment, 14, INK, HORIZONTAL_ALIGNMENT_LEFT, cw - 20)
+	if banner_t > 0.0:
+		var bw := font.get_string_size(banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 40
+		var bry := Rect2(Vector2((W - bw) / 2.0, 120), Vector2(bw, 40))
+		_box(bry, Color("#FFFFFF"), GREEN, 2.0)
+		_text(bry.position + Vector2(20, 27), banner, 20, Color("#085041"))
+		if game.phase() >= 2:
+			var rr := Rect2(Vector2(W / 2.0 - 60, 168), Vector2(120, 40))
+			_box(rr, GREEN)
+			_text(rr.position + Vector2(0, 26), "Play again", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 120)
+			hits.append([rr, "restart", null])
+
+
+func _draw_bar() -> void:
+	var top := H - BAR_H
+	draw_rect(Rect2(0, top, W, BAR_H), PAPER)
+	draw_line(Vector2(0, top), Vector2(W, top), Color("#5F5E5A"), 2.0)
+	# shop (bottom left)
+	for k in 5:
+		var r := Rect2(Vector2(10 + k * 60, top + 10), Vector2(56, 84))
+		var afford: bool = game.money() >= game.cat_cost(k)
+		var sel := placing == k
+		_box(r, Color("#E1F5EE") if sel else Color.WHITE, GREEN if sel else Color("#D3D1C7"), 3.0 if sel else 1.0)
+		var a := 1.0 if afford else 0.45
+		_draw_cat_face(r.position + Vector2(28, 30), 0.9, k, "")
+		if not afford:
+			draw_rect(r.grow(-1), Color(1, 1, 1, 0.55))
+		_text(r.position + Vector2(0, 62), KIND_NAMES[k], 12, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, 56)
+		_text(r.position + Vector2(0, 77), _fmt(game.cat_cost(k)), 12, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, 56)
+		hits.append([r, "shop", k])
+	# money / lives, then play-or-ff, then settings (bottom middle)
+	var mx := 330.0
+	draw_line(Vector2(mx - 10, top + 8), Vector2(mx - 10, H - 8), Color("#D3D1C7"))
+	draw_line(Vector2(W - 250, top + 8), Vector2(W - 250, H - 8), Color("#D3D1C7"))
+	var sx := mx + 16.0
+	draw_circle(Vector2(sx + 10, top + 36), 9.0, Color("#FAC775"))
+	draw_arc(Vector2(sx + 10, top + 36), 9.0, 0, TAU, 20, Color("#854F0B"), 2.0)
+	draw_arc(Vector2(sx + 10, top + 36), 4.5, 0, TAU, 16, Color("#854F0B"), 1.5)
+	_text(Vector2(sx + 24, top + 44), _fmt(game.money()), 22, Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, 56)
+	_heart(Vector2(sx + 10, top + 68), 9.0)
+	_text(Vector2(sx + 24, top + 76), str(game.lives()), 22, Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, 56)
+	var pr := Rect2(Vector2(sx + 96, top + 24), Vector2(56, 56))
+	var idle: bool = game.phase() == 0
+	_box(pr, Color("#0F6E56") if fast else GREEN)
+	var pc := pr.get_center()
+	if idle:
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-7, -11), pc + Vector2(11, 0), pc + Vector2(-7, 11)]), Color.WHITE)
+	else:
+		for o in [-8.0, 2.0]:
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -9), pc + Vector2(o + 9, 0), pc + Vector2(o, 9)]), Color.WHITE)
+		if fast:
+			_text(pr.position + Vector2(0, 52), "2x", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 56)
+	hits.append([pr, "play", null])
+	var sr := Rect2(Vector2(sx + 162, top + 24), Vector2(56, 56))
+	_box(sr, Color.WHITE, Color("#B4B2A9"))
+	_cog(sr.get_center(), 11.0)
+	hits.append([sr, "settings", null])
+	# upcoming (bottom right)
+	var ux := W - 238.0
+	_text(Vector2(ux, top + 24), "Upcoming:", 13, Color("#5F5E5A"))
+	var up: PackedInt32Array = game.upcoming()
+	var x := ux
+	var y := top + 46
+	for i in range(0, up.size(), 2):
+		if x > W - 40:
+			x = ux
+			y += 36
+		_draw_bloon(Vector2(x + 12, y), 10.0, up[i], false)
+		_text(Vector2(x, y + 28), "×%d" % up[i + 1], 12, Color("#444441"), HORIZONTAL_ALIGNMENT_CENTER, 24)
+		x += 40
+
+
+func _heart(c: Vector2, r: float) -> void:
+	draw_circle(c + Vector2(-r * 0.45, -r * 0.2), r * 0.55, Color("#E24B4A"))
+	draw_circle(c + Vector2(r * 0.45, -r * 0.2), r * 0.55, Color("#E24B4A"))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-r, 0), c + Vector2(r, 0), c + Vector2(0, r)]), Color("#E24B4A"))
+
+
+func _cog(c: Vector2, r: float) -> void:
+	for i in 8:
+		var a := TAU * i / 8.0
+		draw_line(c + Vector2(cos(a), sin(a)) * r * 0.7, c + Vector2(cos(a), sin(a)) * r * 1.15, Color("#444441"), 4.0)
+	draw_arc(c, r * 0.8, 0, TAU, 24, Color("#444441"), 2.4)
+	draw_arc(c, r * 0.32, 0, TAU, 16, Color("#444441"), 2.0)
+
+
+func _fmt(n: int) -> String:
+	var s := str(n)
+	if n >= 1000:
+		s = "%d,%03d" % [n / 1000, n % 1000]
+	return s
+
+
+func _draw_card() -> void:
+	var cats: PackedFloat32Array = game.cats()
+	var idx := -1
+	for i in range(0, cats.size(), 9):
+		if int(cats[i]) == selected:
+			idx = i
+	if idx < 0:
+		selected = 0
+		return
+	var k := int(cats[idx + 1])
+	var centre := cp(Vector2(cats[idx + 2], cats[idx + 3]) + Vector2(1, 1))
+	var info: PackedStringArray = game.upgrade_info(k)
+	var rows := info.size() / 3
+	var ch := 50.0 + rows * 50.0 + 46.0
+	var pos := centre + Vector2(30, -40)
+	if pos.x + 214 > W - 4:
+		pos.x = centre.x - 30 - 214
+	pos.y = clamp(pos.y, 4.0, H - BAR_H - ch - 4.0)
+	var card := Rect2(pos, Vector2(214, ch))
+	_box(card, Color.WHITE, DARK[k], 2.0)
+	hits.append([card, "noop", null])
+	_draw_cat_face(pos + Vector2(20, 24), 0.7, k, "")
+	_text(pos + Vector2(40, 30), "%s Cat" % KIND_NAMES[k], 17, INK)
+	var close := Rect2(pos + Vector2(170, 6), Vector2(36, 36))
+	_box(close, Color.WHITE, Color("#D3D1C7"))
+	draw_line(close.get_center() + Vector2(-6, -6), close.get_center() + Vector2(6, 6), Color("#444441"), 2.2)
+	draw_line(close.get_center() + Vector2(6, -6), close.get_center() + Vector2(-6, 6), Color("#444441"), 2.2)
+	hits.push_front([close, "close_card", null])
+	var y := pos.y + 48
+	for slot in rows:
+		var bought := cats[idx + 5 + slot] > 0.5
+		var cost := int(info[slot * 3 + 2])
+		var r := Rect2(Vector2(pos.x + 8, y), Vector2(198, 44))
+		if bought:
+			_box(r, Color("#E1F5EE"), Color("#5DCAA5"))
+			_text(r.position + Vector2(8, 18), info[slot * 3], 14, Color("#085041"))
+			_text(r.position + Vector2(8, 35), info[slot * 3 + 1], 12, Color("#0F6E56"))
+			_text(r.position + Vector2(0, 27), "Bought", 13, Color("#0F6E56"), HORIZONTAL_ALIGNMENT_RIGHT, 190)
+		else:
+			var afford: bool = game.money() >= cost
+			_box(r, Color.WHITE, GREEN if afford else Color("#D3D1C7"), 2.0)
+			_text(r.position + Vector2(8, 18), info[slot * 3], 14, INK)
+			_text(r.position + Vector2(8, 35), info[slot * 3 + 1], 12, Color("#5F5E5A"))
+			_text(r.position + Vector2(0, 27), _fmt(cost), 15, Color("#3B6D11") if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_RIGHT, 190)
+			hits.push_front([r, "upgrade", slot + 1])
+		y += 50
+	var sell := Rect2(Vector2(pos.x + 8, y), Vector2(198, 38))
+	_box(sell, Color("#FCEBEB"), Color("#E24B4A"))
+	_text(sell.position + Vector2(0, 25), "Sell for %s" % _fmt(game.sell_value(selected)), 14, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, 198)
+	hits.push_front([sell, "sell", null])
+
+
+func _draw_settings() -> void:
+	hits.clear()
+	draw_rect(Rect2(0, 0, W, H), Color(0.17, 0.17, 0.16, 0.55))
+	var r := Rect2(Vector2(W / 2.0 - 150, H / 2.0 - 110), Vector2(300, 220))
+	_box(r, Color.WHITE, Color("#5F5E5A"), 2.0)
+	hits.append([Rect2(0, 0, W, H), "noop", null])
+	_text(r.position + Vector2(16, 34), "Settings", 22, INK)
+	var close := Rect2(r.position + Vector2(244, 10), Vector2(40, 40))
+	_box(close, Color.WHITE, Color("#D3D1C7"))
+	draw_line(close.get_center() + Vector2(-7, -7), close.get_center() + Vector2(7, 7), Color("#444441"), 2.2)
+	draw_line(close.get_center() + Vector2(7, -7), close.get_center() + Vector2(-7, 7), Color("#444441"), 2.2)
+	hits.push_front([close, "close_settings", null])
+	var y := r.position.y + 62
+	for row in [["Sound effects", sound_on, "sound"], ["Music", music_on, "music"]]:
+		_text(Vector2(r.position.x + 16, y + 24), row[0], 16, INK)
+		var sw := Rect2(Vector2(r.position.x + 236, y + 8), Vector2(48, 28))
+		_box(sw, GREEN if row[1] else Color("#B4B2A9"))
+		draw_circle(sw.position + Vector2(36 if row[1] else 12, 14), 12.0, Color.WHITE)
+		hits.push_front([Rect2(Vector2(r.position.x, y), Vector2(300, 44)), row[2], null])
+		y += 48
+	var rb := Rect2(Vector2(r.position.x + 16, y + 10), Vector2(128, 44))
+	_box(rb, PAPER, Color("#B4B2A9"))
+	_text(rb.position + Vector2(0, 28), "Restart game", 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 128)
+	hits.push_front([rb, "restart", null])
+	var qb := Rect2(Vector2(r.position.x + 156, y + 10), Vector2(128, 44))
+	_box(qb, Color("#FCEBEB"), Color("#E24B4A"))
+	_text(qb.position + Vector2(0, 28), "Quit to menu", 15, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, 128)
+	hits.push_front([qb, "quit", null])
