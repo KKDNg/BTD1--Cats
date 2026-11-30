@@ -1,0 +1,8 @@
+/target
+**/target
+*.swp
+.DS_Store
+# Godot
+.godot/
+*.import
+export_presets.cfg
