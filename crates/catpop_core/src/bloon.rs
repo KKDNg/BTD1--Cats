@@ -108,6 +108,8 @@ pub struct Bloon {
     pub tier: BloonTier,
     /// Distance travelled along the route, in cells. 0 = entrance.
     pub distance: f32,
+    /// Seconds of freeze left. Frozen bloons don't move.
+    pub frozen: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,7 +128,7 @@ pub enum Popped {
 
 impl Bloon {
     pub fn new(id: u32, tier: BloonTier) -> Self {
-        Self { id, tier, distance: 0.0 }
+        Self { id, tier, distance: 0.0, frozen: 0.0 }
     }
 
     pub fn advance(&mut self, dt: f32, map: &Map) -> Moved {

@@ -1,8 +1,10 @@
 //! CatPop TD core: pure game logic, no rendering or engine code.
 
 pub mod bloon;
+pub mod game;
 pub mod map;
 pub mod maps;
+pub mod rounds;
 pub mod settings;
 pub mod tower;
 pub mod upgrade;
@@ -12,3 +14,5 @@ pub use map::{Cell, GridPos, Map, MapError};
 pub use tower::{can_hit, can_place, can_pop_frozen, Cat, CatKind, CatStats, PlaceError};
 pub use upgrade::{Bought, BuyError, Effective, Upgrade};
 pub use settings::{Settings, SETTINGS};
+pub use game::{Event, Game, Phase, PlacedCat, Projectile, ProjectileKind, DT};
+pub use rounds::{all_rounds, Group, Round};
