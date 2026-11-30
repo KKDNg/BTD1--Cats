@@ -60,6 +60,8 @@ pub struct CatStats {
     pub attack_interval_s: f32,
     /// Only the Ice Cat freezes.
     pub freeze_s: Option<f32>,
+    /// Only the Bomb Cat's bombs have a blast.
+    pub blast_radius_cells: Option<f32>,
 }
 
 impl CatStats {
@@ -87,6 +89,7 @@ pub fn all_stats() -> Vec<CatStats> {
                 range_cells: num(3),
                 attack_interval_s: num(4),
                 freeze_s: f.get(5).filter(|s| !s.is_empty()).map(|_| num(5)),
+                blast_radius_cells: f.get(6).filter(|s| !s.is_empty()).map(|_| num(6)),
             }
         })
         .collect()
@@ -183,6 +186,7 @@ mod tests {
         assert_eq!(CatKind::Dart.stats().sell_value(), 200);
         assert_eq!(CatKind::Ice.stats().freeze_s, Some(1.25));
         assert_eq!(CatKind::Dart.stats().freeze_s, None);
+        assert_eq!(CatKind::Bomb.stats().blast_radius_cells, Some(1.5));
     }
 
     #[test]

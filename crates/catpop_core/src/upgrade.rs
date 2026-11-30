@@ -10,8 +10,6 @@ const UPGRADES_CSV: &str = include_str!("../../../data/upgrades.csv");
 
 /// Base values for stats that aren't on the Towers tab.
 pub const BASE_PIERCE: u32 = 1;
-/// Bomb blast radius in cells before upgrades (BTD1's blast was ~30 px).
-pub const BASE_BLAST_RADIUS: f32 = 1.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stat {
@@ -129,7 +127,7 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
         attack_interval_s: base.attack_interval_s,
         pierce: BASE_PIERCE,
         freeze_s: base.freeze_s,
-        blast_radius: (base.kind == CatKind::Bomb).then_some(BASE_BLAST_RADIUS),
+        blast_radius: base.blast_radius_cells,
     };
     if !base.upgradable {
         return e;
