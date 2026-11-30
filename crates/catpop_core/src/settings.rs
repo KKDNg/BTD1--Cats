@@ -1,6 +1,5 @@
-//! Game-wide settings, from `data/settings.csv` (the "Game Settings" tab).
-
-const SETTINGS_CSV: &str = include_str!("../../../data/settings.csv");
+//! Game-wide settings. Fixed in code on purpose: these are not edited
+//! from the design sheet.
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Settings {
@@ -11,28 +10,15 @@ pub struct Settings {
     pub sell_rate: f32,
 }
 
-impl Settings {
-    pub fn load() -> Self {
-        let get = |key: &str| -> f32 {
-            SETTINGS_CSV
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.starts_with('#'))
-                .find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix(',')))
-                .unwrap_or_else(|| panic!("settings.csv is missing {key}"))
-                .trim()
-                .parse()
-                .unwrap_or_else(|_| panic!("settings.csv has a bad value for {key}"))
-        };
-        Settings {
-            starting_money: get("starting_money") as u32,
-            starting_lives: get("starting_lives") as u32,
-            round_bonus_first: get("round_bonus_first") as u32,
-            round_bonus_drop: get("round_bonus_drop") as u32,
-            sell_rate: get("sell_rate"),
-        }
-    }
+pub const SETTINGS: Settings = Settings {
+    starting_money: 650,
+    starting_lives: 100,
+    round_bonus_first: 100,
+    round_bonus_drop: 1,
+    sell_rate: 0.8,
+};
 
+impl Settings {
     /// Cash paid when round `round` (1-based) is cleared. BTD1 rule:
     /// starts at 100 and drops by 1 each round. Never negative.
     pub fn round_bonus(&self, round: u32) -> u32 {
@@ -46,13 +32,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_load_and_round_bonus() {
-        let s = Settings::load();
-        assert_eq!(s.starting_money, 650);
-        assert_eq!(s.starting_lives, 100);
-        assert_eq!(s.round_bonus(1), 100);
-        assert_eq!(s.round_bonus(2), 99);
-        assert_eq!(s.round_bonus(50), 51);
-        assert_eq!(s.sell_rate, crate::tower::SELL_RATE);
+    fn round_bonus_follows_btd1() {
+        assert_eq!(SETTINGS.starting_money, 650);
+        assert_eq!(SETTINGS.starting_lives, 100);
+        assert_eq!(SETTINGS.round_bonus(1), 100);
+        assert_eq!(SETTINGS.round_bonus(2), 99);
+        assert_eq!(SETTINGS.round_bonus(50), 51);
+        assert_eq!(SETTINGS.sell_rate, crate::tower::SELL_RATE);
     }
 }

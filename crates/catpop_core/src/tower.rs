@@ -101,6 +101,21 @@ pub fn can_pop_frozen(kind: CatKind) -> bool {
     kind == CatKind::Bomb
 }
 
+/// Can this cat's attack affect this bloon right now?
+///
+/// - Frozen bloons: only Bomb Cat blasts crack the ice.
+/// - Black bloons: immune to Bomb Cat blasts.
+/// - White bloons: immune to the Ice Cat's freeze.
+///
+/// Note: a frozen Black bloon can't be popped by anything until it thaws.
+pub fn can_hit(kind: CatKind, tier: crate::bloon::BloonTier, frozen: bool) -> bool {
+    match kind {
+        CatKind::Ice => !tier.immune_to_freeze(),
+        CatKind::Bomb => !tier.immune_to_bombs(),
+        _ => !frozen || can_pop_frozen(kind),
+    }
+}
+
 /// A placed cat. `at` is the top-left cell of its 2x2 tile.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cat {
@@ -187,6 +202,19 @@ mod tests {
         assert_eq!(CatKind::Ice.stats().freeze_s, Some(1.25));
         assert_eq!(CatKind::Dart.stats().freeze_s, None);
         assert_eq!(CatKind::Bomb.stats().blast_radius_cells, Some(1.5));
+    }
+
+    #[test]
+    fn immunities_and_ice_rule() {
+        use BloonTier::*;
+        assert!(!can_hit(CatKind::Bomb, Black, false));
+        assert!(can_hit(CatKind::Bomb, Indigo, true));
+        assert!(!can_hit(CatKind::Ice, White, false));
+        assert!(can_hit(CatKind::Ice, Black, false));
+        assert!(!can_hit(CatKind::Dart, Red, true));
+        assert!(can_hit(CatKind::Dart, Red, false));
+        // A frozen Black bloon is untouchable until it thaws.
+        assert!(CatKind::ALL.iter().filter(|k| **k != CatKind::Ice).all(|k| !can_hit(*k, Black, true)));
     }
 
     #[test]

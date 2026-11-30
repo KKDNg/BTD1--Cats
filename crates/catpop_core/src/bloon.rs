@@ -68,6 +68,16 @@ impl BloonTier {
         1 + self.child().map_or(0, BloonTier::layers)
     }
 
+    /// Black bloons shrug off Bomb Cat blasts (BTD1 rule).
+    pub fn immune_to_bombs(self) -> bool {
+        self == BloonTier::Black
+    }
+
+    /// White bloons can't be frozen by the Ice Cat's sneeze.
+    pub fn immune_to_freeze(self) -> bool {
+        self == BloonTier::White
+    }
+
     /// Seconds to travel the whole route, from the design sheet.
     pub fn crossing_secs(self) -> f32 {
         use BloonTier::*;
