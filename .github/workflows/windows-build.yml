@@ -1,0 +1,39 @@
+name: Build Windows game library
+
+# Builds the Rust game code as a Windows DLL for Godot and commits it to
+# godot/bin/, so pulling the repo on Windows gives a ready-to-run project.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "data/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test game rules
+        run: cargo test -p catpop_core
+      - name: Build Godot extension
+        run: cargo build --release -p catpop_godot
+      - name: Commit DLL
+        shell: bash
+        run: |
+          cp target/release/catpop_godot.dll godot/bin/catpop_godot.dll
+          git config user.name "BTD1--Cats build"
+          git config user.email "build@localhost"
+          git add godot/bin/catpop_godot.dll
+          if git diff --cached --quiet; then echo "DLL unchanged"; exit 0; fi
+          git commit -m "Build Windows game library [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
