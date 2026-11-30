@@ -1,0 +1,14 @@
+# Synced from the "Upgrades" tab of the BTD1 Reference sheet.
+# Edit the sheet, then ask Claude to sync this file.
+# stat: pierce | range | attack_interval | freeze | blast_radius
+# change: set | multiply
+tower,slot,name,cost,stat,change,value
+Dart,1,Sharp Claws,250,pierce,set,2
+Dart,2,Strong Arm,250,range,multiply,1.4
+Tack,1,Extra Jumpy,250,attack_interval,multiply,0.74
+Tack,2,Big Floof,250,range,multiply,1.4
+Ice,1,Head Cold,500,freeze,multiply,1.6
+Ice,2,Big Sneeze,250,range,multiply,1.4
+Bomb,1,Bigger Bombs,750,blast_radius,multiply,1.5
+Bomb,2,Bomb Toss,250,range,multiply,1.3
+Super,1,Star Power,2500,pierce,set,2
