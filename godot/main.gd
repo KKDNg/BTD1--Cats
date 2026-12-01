@@ -519,63 +519,60 @@ func _draw_top() -> void:
 
 
 func _draw_bar() -> void:
-	# Left rail: cat shop. Right rail: money, lives, play/ff, settings, upcoming.
+	# Left rail: upcoming bloons. Right rail: money, lives, play/ff, settings, then the cat shop.
 	draw_rect(Rect2(0, 0, RAIL, H), PAPER)
 	draw_rect(Rect2(W - RAIL, 0, RAIL, H), PAPER)
 	draw_line(Vector2(RAIL, 0), Vector2(RAIL, H), Color("#5F5E5A"), 2.0)
 	draw_line(Vector2(W - RAIL, 0), Vector2(W - RAIL, H), Color("#5F5E5A"), 2.0)
-	var lx := SAFE
 	var rw := RAIL - SAFE - 8.0
-	for k in 5:
-		var r := Rect2(Vector2(lx, 8 + k * 75), Vector2(rw, 70))
-		var afford: bool = game.money() >= game.cat_cost(k)
-		var sel := placing == k
-		_box(r, Color("#E1F5EE") if sel else Color.WHITE, GREEN if sel else Color("#D3D1C7"), 3.0 if sel else 1.0)
-		_draw_cat_face(r.position + Vector2(36, 32), 1.05, k, "")
-		if not afford:
-			draw_rect(r.grow(-1), Color(1, 1, 1, 0.55))
-		_text(r.position + Vector2(74, 30), KIND_NAMES[k], 17, INK if afford else Color("#888780"))
-		_text(r.position + Vector2(74, 53), _fmt(game.cat_cost(k)), 15, Color("#3B6D11") if afford else Color("#5F5E5A"))
-		hits.append([r, "shop", k])
+	# upcoming bloons, one column (left rail)
+	var lx := SAFE
+	_text(Vector2(lx, 30), "Upcoming:", 16, Color("#5F5E5A"))
+	var up: PackedInt32Array = game.upcoming()
+	var y := 62.0
+	for i in range(0, up.size(), 2):
+		_draw_bloon(Vector2(lx + 18, y), 14.0, up[i], false)
+		_text(Vector2(lx + 44, y + 8), "×%d" % up[i + 1], 22, Color("#444441"))
+		y += 54
+	# money and lives, stacked (right rail)
 	var rx := W - RAIL + 8.0
-	# money and lives, stacked
-	draw_circle(Vector2(rx + 14, 30), 11.0, Color("#FAC775"))
-	draw_arc(Vector2(rx + 14, 30), 11.0, 0, TAU, 20, Color("#854F0B"), 2.0)
-	draw_arc(Vector2(rx + 14, 30), 5.5, 0, TAU, 16, Color("#854F0B"), 1.5)
-	_text(Vector2(rx + 34, 39), _fmt(game.money()), 26, Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 34)
-	_heart(Vector2(rx + 14, 66), 11.0)
-	_text(Vector2(rx + 34, 77), str(game.lives()), 26, Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 34)
+	draw_circle(Vector2(rx + 12, 22), 10.0, Color("#FAC775"))
+	draw_arc(Vector2(rx + 12, 22), 10.0, 0, TAU, 20, Color("#854F0B"), 2.0)
+	draw_arc(Vector2(rx + 12, 22), 5.0, 0, TAU, 16, Color("#854F0B"), 1.5)
+	_text(Vector2(rx + 30, 31), _fmt(game.money()), 24, Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 30)
+	_heart(Vector2(rx + 12, 52), 10.0)
+	_text(Vector2(rx + 30, 62), str(game.lives()), 24, Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 30)
 	# start/fast-forward and settings, side by side
 	var bw := (rw - 8.0) / 2.0
-	var pr := Rect2(Vector2(rx, 96), Vector2(bw, 60))
+	var pr := Rect2(Vector2(rx, 74), Vector2(bw, 48))
 	var idle: bool = game.phase() == 0
 	_box(pr, Color("#0F6E56") if fast else GREEN)
 	var pc := pr.get_center()
 	if idle:
-		draw_colored_polygon(PackedVector2Array([pc + Vector2(-8, -12), pc + Vector2(12, 0), pc + Vector2(-8, 12)]), Color.WHITE)
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-8, -11), pc + Vector2(11, 0), pc + Vector2(-8, 11)]), Color.WHITE)
 	else:
 		for o in [-9.0, 2.0]:
-			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -10), pc + Vector2(o + 10, 0), pc + Vector2(o, 10)]), Color.WHITE)
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -9), pc + Vector2(o + 9, 0), pc + Vector2(o, 9)]), Color.WHITE)
 		if fast:
-			_text(pr.position + Vector2(0, 56), "2x", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			_text(pr.position + Vector2(0, 45), "2x", 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
 	hits.append([pr, "play", null])
-	var sr := Rect2(Vector2(rx + bw + 8.0, 96), Vector2(bw, 60))
+	var sr := Rect2(Vector2(rx + bw + 8.0, 74), Vector2(bw, 48))
 	_box(sr, Color.WHITE, Color("#B4B2A9"))
-	_cog(sr.get_center(), 12.0)
+	_cog(sr.get_center(), 11.0)
 	hits.append([sr, "settings", null])
-	# upcoming bloons
-	draw_line(Vector2(rx, 172), Vector2(rx + rw, 172), Color("#D3D1C7"))
-	_text(Vector2(rx, 194), "Upcoming:", 15, Color("#5F5E5A"))
-	var up: PackedInt32Array = game.upcoming()
-	var x := rx
-	var y := 222.0
-	for i in range(0, up.size(), 2):
-		if x + 40 > rx + rw:
-			x = rx
-			y += 46
-		_draw_bloon(Vector2(x + 16, y), 12.0, up[i], false)
-		_text(Vector2(x, y + 33), "×%d" % up[i + 1], 13, Color("#444441"), HORIZONTAL_ALIGNMENT_CENTER, 32)
-		x += 46
+	# cat shop: 2 columns x 3 rows under the buttons
+	var cw := (rw - 6.0) / 2.0
+	for k in 5:
+		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), 130 + (k / 2) * 86), Vector2(cw, 80))
+		var afford: bool = game.money() >= game.cat_cost(k)
+		var sel := placing == k
+		_box(r, Color("#E1F5EE") if sel else Color.WHITE, GREEN if sel else Color("#D3D1C7"), 3.0 if sel else 1.0)
+		_draw_cat_face(r.position + Vector2(cw / 2.0, 28), 0.95, k, "")
+		if not afford:
+			draw_rect(r.grow(-1), Color(1, 1, 1, 0.55))
+		_text(r.position + Vector2(0, 59), KIND_NAMES[k], 13, INK if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(r.position + Vector2(0, 74), _fmt(game.cat_cost(k)), 13, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		hits.append([r, "shop", k])
 
 
 func _heart(c: Vector2, r: float) -> void:

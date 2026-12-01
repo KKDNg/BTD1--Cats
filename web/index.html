@@ -322,36 +322,33 @@ function drawTop() {
 }
 
 function drawBar() {
-  // Left rail: cat shop. Right rail: money, lives, play/ff, settings, upcoming.
+  // Left rail: upcoming bloons. Right rail: money, lives, play/ff, settings, then the cat shop.
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, RAIL, H); ctx.fillRect(W - RAIL, 0, RAIL, H);
   line(RAIL, 0, RAIL, H, "#5F5E5A", 2); line(W - RAIL, 0, W - RAIL, H, "#5F5E5A", 2);
-  const lx = SAFE, rw = RAIL - SAFE - 8;
-  for (let k = 0; k < 5; k++) {
-    const r = [lx, 8 + k * 75, rw, 70], afford = G.money() >= G.cat_cost(k), sel = placing === k;
-    box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
-    catFace(r[0] + 36, r[1] + 32, 1.05, k, "");
-    if (!afford) box(r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, "rgba(255,255,255,0.55)", null, 1, 9);
-    txt(KIND_NAMES[k], r[0] + 74, r[1] + 30, 17, afford ? INK : "#888780", "left", 700);
-    txt(fmt(G.cat_cost(k)), r[0] + 74, r[1] + 53, 15, afford ? "#3B6D11" : "#5F5E5A", "left", 600);
-    hits.push([r, "shop", k]);
-  }
+  const rw = RAIL - SAFE - 8, lx = SAFE;
+  txt("Upcoming:", lx, 30, 16, "#5F5E5A", "left");
+  const up = floats(G.upcoming()); let y = 62;
+  for (let i = 0; i < up.length; i += 2) { bloon(lx + 18, y, 14, up[i], false); txt("×" + up[i+1], lx + 44, y + 8, 22, "#444441", "left", 700); y += 54; }
   const rx = W - RAIL + 8;
-  ell(rx + 14, 30, 11, 11, "#FAC775", "#854F0B", 2); ell(rx + 14, 30, 5.5, 5.5, null, "#854F0B", 1.5);
-  txt(fmt(G.money()), rx + rw, 39, 26, "#633806", "right", 700);
-  heart(rx + 14, 66, 11); txt(String(G.lives()), rx + rw, 77, 26, "#791F1F", "right", 700);
-  const bw = (rw - 8) / 2, pr = [rx, 96, bw, 60], idle = G.phase() === 0;
+  ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
+  txt(fmt(G.money()), rx + rw, 31, 24, "#633806", "right", 700);
+  heart(rx + 12, 52, 10); txt(String(G.lives()), rx + rw, 62, 24, "#791F1F", "right", 700);
+  const bw = (rw - 8) / 2, pr = [rx, 74, bw, 48], idle = G.phase() === 0;
   box(...pr, fast ? "#0F6E56" : GREEN, null, 1, 12);
-  const pcx = pr[0] + bw / 2, pcy = pr[1] + 30;
-  if (idle) poly([[pcx - 8, pcy - 12], [pcx + 12, pcy], [pcx - 8, pcy + 12]], "#fff");
-  else { for (const o of [-9, 2]) poly([[pcx + o, pcy - 10], [pcx + o + 10, pcy], [pcx + o, pcy + 10]], "#fff"); if (fast) txt("2x", pcx, pr[1] + 56, 11, "#fff", "center"); }
+  const pcx = pr[0] + bw / 2, pcy = pr[1] + 24;
+  if (idle) poly([[pcx - 8, pcy - 11], [pcx + 11, pcy], [pcx - 8, pcy + 11]], "#fff");
+  else { for (const o of [-9, 2]) poly([[pcx + o, pcy - 9], [pcx + o + 9, pcy], [pcx + o, pcy + 9]], "#fff"); if (fast) txt("2x", pcx, pr[1] + 45, 10, "#fff", "center"); }
   hits.push([pr, "play"]);
-  const sr = [rx + bw + 8, 96, bw, 60]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + 30, 12); hits.push([sr, "settings"]);
-  line(rx, 172, rx + rw, 172, "#D3D1C7", 1);
-  txt("Upcoming:", rx, 194, 15, "#5F5E5A", "left");
-  const up = floats(G.upcoming()); let x = rx, y = 222;
-  for (let i = 0; i < up.length; i += 2) {
-    if (x + 40 > rx + rw) { x = rx; y += 46; }
-    bloon(x + 16, y, 12, up[i], false); txt("×" + up[i+1], x + 16, y + 33, 13, "#444441", "center"); x += 46;
+  const sr = [rx + bw + 8, 74, bw, 48]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + 24, 11); hits.push([sr, "settings"]);
+  const cw = (rw - 6) / 2;
+  for (let k = 0; k < 5; k++) {
+    const r = [rx + (k % 2) * (cw + 6), 130 + Math.floor(k / 2) * 86, cw, 80], afford = G.money() >= G.cat_cost(k), sel = placing === k;
+    box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
+    catFace(r[0] + cw / 2, r[1] + 28, 0.95, k, "");
+    if (!afford) box(r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, "rgba(255,255,255,0.55)", null, 1, 9);
+    txt(KIND_NAMES[k], r[0] + cw / 2, r[1] + 59, 13, afford ? INK : "#888780", "center", 700);
+    txt(fmt(G.cat_cost(k)), r[0] + cw / 2, r[1] + 74, 13, afford ? "#3B6D11" : "#5F5E5A", "center", 600);
+    hits.push([r, "shop", k]);
   }
 }
 function heart(x, y, r) { ell(x - r * 0.45, y - r * 0.2, r * 0.55, r * 0.55, "#E24B4A"); ell(x + r * 0.45, y - r * 0.2, r * 0.55, r * 0.55, "#E24B4A"); poly([[x - r, y], [x + r, y], [x, y + r]], "#E24B4A"); }
