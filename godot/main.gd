@@ -50,6 +50,7 @@ var banner := ""
 var banner_t := 0.0
 var cleared := ""                  # "Round 3 cleared  +100", shown on the centre card
 var round_t := 0.0                 # 0 = round card in the centre, 1 = up in the left rail
+var card_up := true                # centre card showing; the first tap anywhere sends it to the rail
 var drag_left_button := false      # the drag went off the shop button at some point
 var desktop := not OS.has_feature("mobile")
 
@@ -99,6 +100,7 @@ func _handle_events() -> void:
 					comment_t = 6.0
 			"round_cleared":
 				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
+				card_up = true
 				fast = false
 			"attacked":
 				var id: int = e["cat"]
@@ -144,9 +146,9 @@ func _tick_animations(delta: float) -> void:
 	comment_t = max(0.0, comment_t - delta)
 	if banner_t < 900.0:
 		banner_t = max(0.0, banner_t - delta)
-	# The round card sits in the centre between rounds and glides up to the
-	# left rail when a round starts (and drops back down when it's cleared).
-	var target := 0.0 if game.phase() == 0 else 1.0
+	# The round card pops up in the centre when a round is cleared, and
+	# glides up to the left rail on the first tap anywhere (or round start).
+	var target := 0.0 if game.phase() == 0 and card_up else 1.0
 	if round_t < target:
 		round_t = minf(target, round_t + delta / 0.6)
 	elif round_t > target:
@@ -198,6 +200,7 @@ func _on_hit(p: Vector2, action: String) -> bool:
 
 
 func _press(p: Vector2) -> void:
+	card_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
 		if h[0].has_point(p) and h[1] == "shop" and not show_settings:
@@ -338,6 +341,7 @@ func _reset_ui() -> void:
 	banner_t = 0.0
 	cleared = ""
 	round_t = 0.0
+	card_up = true
 	comment_t = 0.0
 	effects.clear()
 	swing.clear()
@@ -698,7 +702,8 @@ func _draw_bar() -> void:
 
 func _draw_round() -> void:
 	# One block that lives in two places: a big card in the middle of the map
-	# between rounds, and a small label above "Upcoming:" while a round plays.
+	# when a round is cleared (until the first tap), and a small label above
+	# "Upcoming:" the rest of the time.
 	if game.phase() >= 2:
 		return
 	var e := round_t * round_t * (3.0 - 2.0 * round_t)        # smoothstep
@@ -709,8 +714,6 @@ func _draw_round() -> void:
 	var top_r := Vector2(SAFE - 4.0, 12.0)
 	var pos := top_c.lerp(top_r, e)
 	var card_a := 1.0 - e
-	if placing >= 0:
-		card_a *= 0.2          # see the map while building between rounds
 	var num := "%d / %d" % [game.round(), game.total_rounds()]
 	if card_a > 0.01:
 		var cw := 260.0
@@ -719,7 +722,7 @@ func _draw_round() -> void:
 		var sub := cleared if cleared != "" else "Get your cats ready"
 		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
-	var a := maxf(card_a, e) if placing < 0 else maxf(0.2, e)
+	var a := 1.0
 	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(13.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 	_text(pos + Vector2(0, 38.0 * s), num, int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 

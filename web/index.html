@@ -35,7 +35,7 @@ let placing = -1, selected = 0, showSettings = false, fast = false;
 let soundOn = true, musicOn = true;
 let comment = "", commentT = 0, banner = "", bannerT = 0;
 let mouse = {x: -1, y: -1}, dragging = false, dragFrom = -1, dragLeft = false;
-let cleared = "", roundT = 0;   // round card: 0 = centre of the map, 1 = up in the left rail
+let cleared = "", roundT = 0, cardUp = true;   // round card: 0 = centre of the map, 1 = up in the left rail
 const desktop = matchMedia("(pointer: fine)").matches;
 const swing = {}, whichArm = {}, mood = {};
 let effects = [], hits = [];
@@ -96,7 +96,7 @@ function handleEvents() {
   for (let i = 0; i < ev.length; i += 4) {
     const [t, a, b, c] = [ev[i], ev[i+1], ev[i+2], ev[i+3]];
     if (t === 1) { const s = text(G.round_comment(a)); if (s) { comment = s; commentT = 6; } }
-    else if (t === 2) { cleared = `Round ${a} cleared  +${b}`; fast = false; }
+    else if (t === 2) { cleared = `Round ${a} cleared  +${b}`; cardUp = true; fast = false; }
     else if (t === 3) {
       const k = b;
       if (k === 0 || k === 3) swing[a] = 1;
@@ -119,7 +119,7 @@ function tick(dt) {
   if (bannerT < 900) bannerT = Math.max(0, bannerT - dt);
   // The round card sits in the centre between rounds and glides up to the
   // left rail when a round starts (and drops back when it's cleared).
-  const target = G.phase() === 0 ? 0 : 1;
+  const target = G.phase() === 0 && cardUp ? 0 : 1;
   if (roundT < target) roundT = Math.min(target, roundT + dt / 0.6);
   else if (roundT > target) roundT = Math.max(target, roundT - dt / 0.35);
 }
@@ -130,6 +130,7 @@ const cellAt = p => [Math.floor((p.x - mapOX) / mapScale / CELL), Math.floor((p.
 const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y <= r[1] + r[3];
 
 function press(p) {
+  cardUp = false;
   // Pressing a shop cat starts a drag; everything else acts on press.
   for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings) {
     if (G.money() >= G.cat_cost(h[2]) && G.phase() < 2) { selected = 0; placing = h[2]; dragging = true; dragFrom = h[2]; dragLeft = false; }
@@ -187,7 +188,7 @@ function act(a, arg) {
     case "close_settings": showSettings = false; break;
     case "sound": soundOn = !soundOn; break;
     case "music": musicOn = !musicOn; break;
-    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; commentT = 0; effects = []; cleared = ""; roundT = 0; break;
+    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; commentT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; break;
     case "quit": showSettings = false; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
@@ -378,14 +379,14 @@ function drawTop() {
 }
 
 // One block in two places: a big card in the middle of the map between
-// rounds, and a small label above "Upcoming:" while a round plays.
+// rounds (until the first tap), and a small label above "Upcoming:" otherwise.
 function drawRound() {
   if (G.phase() >= 2) return;
   const e = roundT * roundT * (3 - 2 * roundT), s = 2 - e, bw = 92 * s;
   const cx = mapOX + MW * mapScale / 2, cy = mapOY + MH * mapScale / 2;
   const px = (cx - bw / 2) + (SAFE - 4 - (cx - bw / 2)) * e;
   const py = (cy - 34 * s - 14) + (12 - (cy - 34 * s - 14)) * e;
-  let cardA = 1 - e; if (placing >= 0) cardA *= 0.2;
+  const cardA = 1 - e;
   if (cardA > 0.01) {
     const cw = 260, top = py - 14, ch = 34 * s + 14 + 80;
     ctx.globalAlpha = cardA;
@@ -393,7 +394,6 @@ function drawRound() {
     txt(cleared || "Get your cats ready", cx, top + ch - 40, 15, "#085041", "center");
     txt("Press ▶ to start", cx, top + ch - 16, 13, "#5F5E5A", "center", 500);
   }
-  ctx.globalAlpha = placing < 0 ? Math.max(cardA, e) : Math.max(0.2, e);
   txt("Round", px + bw / 2, py + 13 * s, Math.round(13 * s), "#5F5E5A", "center");
   txt(`${G.round()} / ${G.total_rounds()}`, px + bw / 2, py + 38 * s, Math.round(24 * s), INK, "center", 700);
   ctx.globalAlpha = 1;
