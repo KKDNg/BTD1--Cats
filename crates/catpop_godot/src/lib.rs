@@ -99,6 +99,19 @@ impl CatGame {
         self.game.total_rounds() as i64
     }
 
+    /// Pre-round comment for round `n` (empty if none).
+    #[func]
+    fn round_comment(&self, n: i64) -> GString {
+        let s = self
+            .game
+            .rounds
+            .iter()
+            .find(|r| r.number as i64 == n)
+            .and_then(|r| r.comment.clone())
+            .unwrap_or_default();
+        GString::from(s.as_str())
+    }
+
     /// 0 idle, 1 playing, 2 won, 3 lost.
     #[func]
     fn phase(&self) -> i64 {

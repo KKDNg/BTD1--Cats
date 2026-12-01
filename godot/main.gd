@@ -44,13 +44,10 @@ var selected := 0                  # selected cat id, or 0
 var show_settings := false
 var sound_on := true
 var music_on := true
-var comment := ""
-var comment_t := 0.0
 var banner := ""
 var banner_t := 0.0
-var cleared := ""                  # "Round 3 cleared  +100", shown on the centre card
-var round_t := 0.0                 # 0 = round card in the centre, 1 = up in the left rail
-var card_up := true                # centre card showing; the first tap anywhere sends it to the rail
+var cleared := ""                  # "Round 3 cleared  +100", shown on the note line
+var note_up := true                # bottom note line showing; the first tap anywhere hides it
 var drag_left_button := false      # the drag went off the shop button at some point
 var desktop := not OS.has_feature("mobile")
 
@@ -75,7 +72,8 @@ func _layout() -> void:
 	var avail := Vector2(W - RAIL_L - RAIL_R - 8.0, H - 12.0)
 	map_scale = minf(avail.x / map_px.x, avail.y / map_px.y)
 	var size := map_px * map_scale
-	map_origin = Vector2(RAIL_L + 4.0 + (avail.x - size.x) / 2.0, 6.0 + (avail.y - size.y) / 2.0)
+	# Map hugs the top; the strip left underneath holds the one-line note.
+	map_origin = Vector2(RAIL_L + 4.0 + (avail.x - size.x) / 2.0, 3.0)
 
 
 func _process(delta: float) -> void:
@@ -95,12 +93,10 @@ func _handle_events() -> void:
 	for e in game.take_events():
 		match e["type"]:
 			"round_started":
-				if e["comment"] != "":
-					comment = e["comment"]
-					comment_t = 6.0
+				pass
 			"round_cleared":
 				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
-				card_up = true
+				note_up = true
 				fast = false
 			"attacked":
 				var id: int = e["cat"]
@@ -143,16 +139,8 @@ func _tick_animations(delta: float) -> void:
 	for f in effects:
 		f[3] += delta
 	effects = effects.filter(func(f): return f[3] < f[4])
-	comment_t = max(0.0, comment_t - delta)
 	if banner_t < 900.0:
 		banner_t = max(0.0, banner_t - delta)
-	# The round card pops up in the centre when a round is cleared, and
-	# glides up to the left rail on the first tap anywhere (or round start).
-	var target := 0.0 if game.phase() == 0 and card_up else 1.0
-	if round_t < target:
-		round_t = minf(target, round_t + delta / 0.6)
-	elif round_t > target:
-		round_t = maxf(target, round_t - delta / 0.35)
 
 
 # ================================================================== input
@@ -200,7 +188,7 @@ func _on_hit(p: Vector2, action: String) -> bool:
 
 
 func _press(p: Vector2) -> void:
-	card_up = false
+	note_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
 		if h[0].has_point(p) and h[1] == "shop" and not show_settings:
@@ -340,9 +328,7 @@ func _reset_ui() -> void:
 	banner = ""
 	banner_t = 0.0
 	cleared = ""
-	round_t = 0.0
-	card_up = true
-	comment_t = 0.0
+	note_up = true
 	effects.clear()
 	swing.clear()
 	mood.clear()
@@ -626,11 +612,6 @@ func _draw_placing() -> void:
 
 
 func _draw_top() -> void:
-	if comment_t > 0.0:
-		var cw := minf(420.0, font.get_string_size(comment, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28)
-		var cr := Rect2(Vector2((W - cw) / 2.0, 70), Vector2(cw, 26))
-		_box(cr, Color.WHITE, Color("#D3D1C7"))
-		_text(cr.position + Vector2(14, 18), comment, 14, INK, HORIZONTAL_ALIGNMENT_LEFT, cw - 20)
 	if banner_t > 0.0:
 		var bw := font.get_string_size(banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 40
 		var bry := Rect2(Vector2((W - bw) / 2.0, 120), Vector2(bw, 40))
@@ -701,30 +682,31 @@ func _draw_bar() -> void:
 
 
 func _draw_round() -> void:
-	# One block that lives in two places: a big card in the middle of the map
-	# when a round is cleared (until the first tap), and a small label above
-	# "Upcoming:" the rest of the time.
-	if game.phase() >= 2:
+	# Round number, above "Upcoming:" in the left rail.
+	var bw := RAIL_L - SAFE
+	_text(Vector2(SAFE - 6.0, 26), "Round", 13, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, bw)
+	_text(Vector2(SAFE - 6.0, 52), "%d / %d" % [game.round(), game.total_rounds()], 24, INK, HORIZONTAL_ALIGNMENT_CENTER, bw)
+	_draw_note()
+
+
+func _draw_note() -> void:
+	# One line under the map: the cleared bonus and the next round's comment.
+	# Shows when a round is cleared (and at the start); the first tap hides it.
+	if not note_up or game.phase() != 0:
 		return
-	var e := round_t * round_t * (3.0 - 2.0 * round_t)        # smoothstep
-	var s := lerpf(2.0, 1.0, e)
-	var box_w := 92.0 * s
-	var centre := map_origin + map_px * map_scale / 2.0
-	var top_c := centre - Vector2(box_w / 2.0, 34.0 * s + 14.0)
-	var top_r := Vector2(SAFE - 4.0, 12.0)
-	var pos := top_c.lerp(top_r, e)
-	var card_a := 1.0 - e
-	var num := "%d / %d" % [game.round(), game.total_rounds()]
-	if card_a > 0.01:
-		var cw := 260.0
-		var card := Rect2(Vector2(centre.x - cw / 2.0, pos.y - 14.0), Vector2(cw, 34.0 * s + 14.0 + 80.0))
-		_box(card, Color(1, 1, 1, 0.92 * card_a), Color(GREEN, card_a), 2.0)
-		var sub := cleared if cleared != "" else "Get your cats ready"
-		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
-		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
-	var a := 1.0
-	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(13.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
-	_text(pos + Vector2(0, 38.0 * s), num, int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	var said: String = game.round_comment(game.round())
+	if cleared == "" and said == "":
+		return
+	var top := map_origin.y + map_px.y * map_scale + 2.0
+	var r := Rect2(Vector2(map_origin.x, top), Vector2(map_px.x * map_scale, H - top - 1.0))
+	_box(r, Color.WHITE, Color("#D3D1C7"))
+	var y := r.position.y + r.size.y / 2.0 + 4.5
+	var x := r.position.x + 10.0
+	if cleared != "":
+		_text(Vector2(x, y), cleared, 13, Color("#085041"))
+		x += font.get_string_size(cleared, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+	if said != "":
+		_text(Vector2(x, y), "“%s”" % said, 13, INK, HORIZONTAL_ALIGNMENT_LEFT, r.end.x - x - 8.0)
 
 
 func _heart(c: Vector2, r: float) -> void:
