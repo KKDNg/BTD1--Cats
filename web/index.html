@@ -35,7 +35,8 @@ let placing = -1, selected = 0, showSettings = false, fast = false;
 let soundOn = true, musicOn = true;
 let banner = "", bannerT = 0;
 let mouse = {x: -1, y: -1}, dragging = false, dragFrom = -1, dragLeft = false;
-let cleared = "", noteUp = true;   // bottom note line; the first tap anywhere hides it   // round card: 0 = centre of the map, 1 = up in the left rail
+let cleared = "", roundT = 0;   // round card: 0 = centre of the map, 1 = up in the left rail
+let noteUp = true;              // comment line under the map; the first tap anywhere hides it   // round card: 0 = centre of the map, 1 = up in the left rail
 const desktop = matchMedia("(pointer: fine)").matches;
 const swing = {}, whichArm = {}, mood = {};
 let effects = [], hits = [];
@@ -115,6 +116,11 @@ function tick(dt) {
   for (const id in mood) { mood[id][1] -= dt; if (mood[id][1] <= 0) delete mood[id]; }
   effects.forEach(f => f[4] += dt); effects = effects.filter(f => f[4] < f[5]);
   if (bannerT < 900) bannerT = Math.max(0, bannerT - dt);
+  // The round card sits in the centre until the round starts, then glides
+  // up to the left rail (and drops back down when the round is cleared).
+  const target = G.phase() === 0 ? 0 : 1;
+  if (roundT < target) roundT = Math.min(target, roundT + dt / 0.6);
+  else if (roundT > target) roundT = Math.max(target, roundT - dt / 0.35);
 }
 
 // ------------------------------------------------------------ input
@@ -181,7 +187,7 @@ function act(a, arg) {
     case "close_settings": showSettings = false; break;
     case "sound": soundOn = !soundOn; break;
     case "music": musicOn = !musicOn; break;
-    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; noteUp = true; break;
+    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; noteUp = true; break;
     case "quit": showSettings = false; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
@@ -367,28 +373,39 @@ function drawTop() {
   }
 }
 
-// Round number, above "Upcoming:" in the left rail.
+// One block in two places: a big card in the middle of the map until the
+// round starts, then a small label above "Upcoming:" while it plays.
 function drawRound() {
-  const cx = (SAFE - 6) + (RAIL_L - SAFE) / 2;
-  txt("Round", cx, 26, 13, "#5F5E5A", "center");
-  txt(`${G.round()} / ${G.total_rounds()}`, cx, 52, 24, INK, "center", 700);
   drawNote();
+  if (G.phase() >= 2) return;
+  const e = roundT * roundT * (3 - 2 * roundT), s = 2 - e;
+  const cx = mapOX + MW * mapScale / 2, cy = mapOY + MH * mapScale / 2;
+  const bx = cx + ((SAFE - 6) + (RAIL_L - SAFE) / 2 - cx) * e;   // block centre x
+  const py = (cy - 34 * s - 14) + (12 - (cy - 34 * s - 14)) * e;
+  let cardA = 1 - e; if (placing >= 0) cardA *= 0.2;
+  if (cardA > 0.01) {
+    const cw = 260, top = py - 14, ch = 34 * s + 14 + 80;
+    ctx.globalAlpha = cardA;
+    box(cx - cw / 2, top, cw, ch, "rgba(255,255,255,0.92)", GREEN, 2, 12);
+    txt(cleared || "Get your cats ready", cx, top + ch - 40, 15, "#085041", "center");
+    txt("Press ▶ to start", cx, top + ch - 16, 13, "#5F5E5A", "center", 500);
+  }
+  ctx.globalAlpha = placing < 0 ? 1 : Math.max(0.2, e);
+  txt("Round", bx, py + 13 * s, Math.round(13 * s), "#5F5E5A", "center");
+  txt(`${G.round()} / ${G.total_rounds()}`, bx, py + 38 * s, Math.round(24 * s), INK, "center", 700);
+  ctx.globalAlpha = 1;
 }
 
-// One line under the map: the cleared bonus and the next round's comment.
-// Shows when a round is cleared (and at the start); the first tap hides it.
+// The comment line under the map: only comments from the sheet. Shows the
+// next round's comment between rounds; the first tap hides it.
 function drawNote() {
   if (!noteUp || G.phase() !== 0) return;
   const said = text(G.round_comment(G.round()));
-  if (!cleared && !said) return;
+  if (!said) return;
   const top = mapOY + MH * mapScale + 2, w = MW * mapScale, h = H - top - 1;
   box(mapOX, top, w, h, "#fff", "#D3D1C7", 1, 6);
-  const y = top + h / 2 + 4.5; let x = mapOX + 10;
-  if (cleared) { txt(cleared, x, y, 13, "#085041", "left"); x += ctx.measureText(cleared).width + 14; }
-  if (said) {
-    ctx.save(); ctx.beginPath(); ctx.rect(x, top, mapOX + w - 8 - x, h); ctx.clip();
-    txt(`“${said}”`, x, y, 13, INK, "left", 500); ctx.restore();
-  }
+  ctx.save(); ctx.beginPath(); ctx.rect(mapOX, top, w - 8, h); ctx.clip();
+  txt(`“${said}”`, mapOX + 10, top + h / 2 + 4.5, 13, INK, "left", 500); ctx.restore();
 }
 
 function drawBar() {
