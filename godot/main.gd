@@ -49,6 +49,7 @@ var banner_t := 0.0
 var cleared := ""                  # "Round 3 cleared  +100", shown on the round card
 var round_t := 0.0                 # 0 = round card in the centre, 1 = up in the left rail
 var note_up := true                # comment line under the map; the first tap anywhere hides it
+var card_up := true                # centre round card; the first tap anywhere sends it to the rail
 var drag_left_button := false      # the drag went off the shop button at some point
 var desktop := not OS.has_feature("mobile")
 
@@ -98,6 +99,7 @@ func _handle_events() -> void:
 			"round_cleared":
 				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
 				note_up = true
+				card_up = true
 				fast = false
 			"attacked":
 				var id: int = e["cat"]
@@ -142,9 +144,9 @@ func _tick_animations(delta: float) -> void:
 	effects = effects.filter(func(f): return f[3] < f[4])
 	if banner_t < 900.0:
 		banner_t = max(0.0, banner_t - delta)
-	# The round card sits in the centre until the round starts, then glides
-	# up to the left rail (and drops back down when the round is cleared).
-	var target := 0.0 if game.phase() == 0 else 1.0
+	# The round card pops up in the centre when a round is cleared; the first
+	# tap anywhere (or starting the round) sends it up to the left rail.
+	var target := 0.0 if game.phase() == 0 and card_up else 1.0
 	if round_t < target:
 		round_t = minf(target, round_t + delta / 0.6)
 	elif round_t > target:
@@ -197,6 +199,7 @@ func _on_hit(p: Vector2, action: String) -> bool:
 
 func _press(p: Vector2) -> void:
 	note_up = false
+	card_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
 		if h[0].has_point(p) and h[1] == "shop" and not show_settings:
@@ -338,6 +341,7 @@ func _reset_ui() -> void:
 	cleared = ""
 	round_t = 0.0
 	note_up = true
+	card_up = true
 	effects.clear()
 	swing.clear()
 	mood.clear()
@@ -608,12 +612,11 @@ func _draw_placing() -> void:
 	var msg := "Drag the %s Cat onto a green spot" % KIND_NAMES[placing]
 	if desktop:
 		msg = "Place the %s Cat on a green spot · right-click or Esc to cancel" % KIND_NAMES[placing]
-	var wdt := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24 + 26
-	var br := Rect2(Vector2((W - wdt) / 2.0, 40), Vector2(wdt, 22))
-	_box(br, Color.WHITE, Color("#0F6E56"))
-	_text(br.position + Vector2(12, 16), msg, 13, Color("#085041"))
+	# the hint lives in the strip under the map
+	var br := _strip(Color("#0F6E56"))
+	_text(Vector2(br.position.x + 10.0, br.position.y + br.size.y / 2.0 + 4.5), msg, 13, Color("#085041"))
 	# x button to cancel the build (works for mouse and touch)
-	var xc := Vector2(br.end.x - 13, br.get_center().y)
+	var xc := Vector2(br.end.x - 12, br.get_center().y)
 	draw_circle(xc, 8.0, Color("#F1EFE8"))
 	draw_line(xc + Vector2(-3.5, -3.5), xc + Vector2(3.5, 3.5), Color("#5F5E5A"), 2.0)
 	draw_line(xc + Vector2(3.5, -3.5), xc + Vector2(-3.5, 3.5), Color("#5F5E5A"), 2.0)
@@ -691,8 +694,8 @@ func _draw_bar() -> void:
 
 
 func _draw_round() -> void:
-	# One block in two places: a big card in the middle of the map until the
-	# round starts, then a small label above "Upcoming:" while it plays.
+	# One block in two places: a big card in the middle of the map after a
+	# round is cleared (until the first tap), then a small label above "Upcoming:".
 	_draw_note()
 	if game.phase() >= 2:
 		return
@@ -705,8 +708,6 @@ func _draw_round() -> void:
 	var pos := box_c.lerp(box_r, e)
 	var box_w := lerpf(92.0 * s, bw, e)
 	var card_a := 1.0 - e
-	if placing >= 0:
-		card_a *= 0.2           # see the map while building
 	if card_a > 0.01:
 		var cw := 260.0
 		var card := Rect2(Vector2(centre.x - cw / 2.0, pos.y - 14.0), Vector2(cw, 34.0 * s + 14.0 + 80.0))
@@ -714,23 +715,29 @@ func _draw_round() -> void:
 		var sub := cleared if cleared != "" else "Get your cats ready"
 		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
-	var a := 1.0 if placing < 0 else maxf(0.2, e)
+	var a := 1.0
 	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(13.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 	_text(pos + Vector2(0, 38.0 * s), "%d / %d" % [game.round(), game.total_rounds()], int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 
 
 func _draw_note() -> void:
-	# The comment line under the map: only comments from the sheet. Shows
-	# the next round's comment between rounds; the first tap hides it.
-	if not note_up or game.phase() != 0:
+	# The strip under the map shows hints while placing; otherwise the next
+	# round's comment from the sheet, until the first tap.
+	if not note_up or game.phase() != 0 or placing >= 0:
 		return
 	var said: String = game.round_comment(game.round())
 	if said == "":
 		return
+	var r := _strip(Color("#D3D1C7"))
+	_text(Vector2(r.position.x + 10.0, r.position.y + r.size.y / 2.0 + 4.5), "“%s”" % said, 13, INK, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0)
+
+
+func _strip(border: Color) -> Rect2:
+	# The one-line strip under the map, for hints and round comments.
 	var top := map_origin.y + map_px.y * map_scale + 2.0
 	var r := Rect2(Vector2(map_origin.x, top), Vector2(map_px.x * map_scale, H - top - 1.0))
-	_box(r, Color.WHITE, Color("#D3D1C7"))
-	_text(Vector2(r.position.x + 10.0, r.position.y + r.size.y / 2.0 + 4.5), "“%s”" % said, 13, INK, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0)
+	_box(r, Color.WHITE, border)
+	return r
 
 
 func _heart(c: Vector2, r: float) -> void:

@@ -18,6 +18,7 @@ func _process(_d: float) -> bool:
 		g.place(0, 6, 7)
 		g.place(1, 12, 12)
 		main.note_up = false
+		main.card_up = false
 		main.placing = 0
 		main.dragging = true
 		main.pointer = main.cp(Vector2(7, 15)) + Vector2(0, main.LIFT)
