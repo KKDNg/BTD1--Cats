@@ -6,7 +6,10 @@ extends Node2D
 # ---------------------------------------------------------------- layout
 const W := 844.0
 const H := 390.0
-const RAIL := 232.0              # width of each side rail
+const RAIL_L := 150.0            # left rail (upcoming bloons)
+const RAIL_R := 200.0            # right rail (money, lives, buttons, shop)
+const LIFT := 56.0               # while dragging, the cat floats this far above the finger
+const TAP_RADIUS := 24.0         # taps this close to a cat select it (about Apple's 44 pt target)
 const SAFE := 52.0               # keep clear of rounded corners and the camera cut-out
 const CELL_PX := 20.0              # cell size in map-space px
 var map_scale := 1.0               # map space -> screen
@@ -34,6 +37,9 @@ var paused_for_settings := false
 # UI state
 var placing := -1                  # cat kind being placed, or -1
 var hover_cell := Vector2i(-99, -99)
+var dragging := false              # finger/mouse held down while placing
+var drag_from_shop := -1           # shop slot the drag started on
+var pointer := Vector2(-999, -999)
 var selected := 0                  # selected cat id, or 0
 var show_settings := false
 var sound_on := true
@@ -61,10 +67,10 @@ func _ready() -> void:
 
 func _layout() -> void:
 	map_px = Vector2(game.map_width(), game.map_height()) * CELL_PX
-	var avail := Vector2(W - 2.0 * RAIL - 8.0, H - 12.0)
+	var avail := Vector2(W - RAIL_L - RAIL_R - 8.0, H - 12.0)
 	map_scale = minf(avail.x / map_px.x, avail.y / map_px.y)
 	var size := map_px * map_scale
-	map_origin = Vector2((W - size.x) / 2.0, 6.0)
+	map_origin = Vector2(RAIL_L + 4.0 + (avail.x - size.x) / 2.0, 6.0 + (avail.y - size.y) / 2.0)
 
 
 func _process(delta: float) -> void:
@@ -141,24 +147,92 @@ func _tick_animations(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
+		pointer = event.position
 		hover_cell = _cell_at(event.position)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_tap(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pointer = event.position
+		if event.pressed:
+			_press(event.position)
+		else:
+			_release(event.position)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		placing = -1
 		selected = 0
 		show_settings = false
 
 
+func _press(p: Vector2) -> void:
+	# Pressing a shop cat starts a drag; everything else acts on press.
+	for h in hits:
+		if h[0].has_point(p) and h[1] == "shop" and not show_settings:
+			if game.money() >= game.cat_cost(h[2]) and game.phase() < 2:
+				selected = 0
+				placing = h[2]
+				dragging = true
+				drag_from_shop = h[2]
+			return
+	_tap(p)
+
+
+func _release(p: Vector2) -> void:
+	if not dragging:
+		return
+	dragging = false
+	var g := _ghost(p, true)
+	if _in_map(p - Vector2(0, LIFT)) and g[1]:
+		if game.place(placing, g[0].x, g[0].y) != 0:
+			placing = -1
+		return
+	# Released back on the shop button: treat it as a tap, keep the cat
+	# picked so the next tap on the map places it. Anywhere else cancels.
+	for h in hits:
+		if h[0].has_point(p) and h[1] == "shop" and h[2] == drag_from_shop:
+			return
+	placing = -1
+
+
+func _in_map(p: Vector2) -> bool:
+	return Rect2(map_origin, map_px * map_scale).has_point(p)
+
+
+func _ghost(p: Vector2, lifted: bool) -> Array:
+	# Where a cat would land for pointer p: [tile, ok]. Lifted while dragging
+	# so the finger doesn't hide it; snaps to the nearest open tile nearby.
+	var q := p - Vector2(0, LIFT) if lifted else p
+	var m := (q - map_origin) / map_scale / CELL_PX
+	var best := Vector2i(roundi(m.x) - 1, roundi(m.y) - 1)
+	if game.can_place(placing, best.x, best.y):
+		return [best, true]
+	var best_d := 1e9
+	var found := false
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var t := Vector2i(roundi(m.x) - 1 + dx, roundi(m.y) - 1 + dy)
+			if game.can_place(placing, t.x, t.y):
+				var d := (Vector2(t) + Vector2(1, 1) - m).length_squared()
+				if d < best_d:
+					best_d = d
+					best = t
+					found = true
+	return [best, found]
+
+
+func _nearest_cat(p: Vector2) -> int:
+	var cats: PackedFloat32Array = game.cats()
+	var best := 0
+	var best_d := TAP_RADIUS
+	for i in range(0, cats.size(), 9):
+		var c := cp(Vector2(cats[i + 2], cats[i + 3]) + Vector2(1, 1))
+		var d := c.distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = int(cats[i])
+	return best
+
+
 func _cell_at(p: Vector2) -> Vector2i:
 	var m := (p - map_origin) / map_scale / CELL_PX
 	return Vector2i(floori(m.x), floori(m.y))
-
-
-func _tile_for(p: Vector2) -> Vector2i:
-	# 2x2 tile centred on the pointer
-	var m := (p - map_origin) / map_scale / CELL_PX
-	return Vector2i(roundi(m.x) - 1, roundi(m.y) - 1)
 
 
 func _tap(p: Vector2) -> void:
@@ -168,18 +242,16 @@ func _tap(p: Vector2) -> void:
 			return
 	if show_settings:
 		return
-	var in_map := Rect2(map_origin, map_px * map_scale).has_point(p)
-	if not in_map:
+	if not _in_map(p):
 		placing = -1
 		selected = 0
 		return
 	if placing >= 0:
-		var t := _tile_for(p)
-		if game.place(placing, t.x, t.y) != 0:
+		var g := _ghost(p, false)
+		if g[1] and game.place(placing, g[0].x, g[0].y) != 0:
 			placing = -1
 		return
-	var c := _cell_at(p)
-	selected = game.cat_at(c.x, c.y)
+	selected = _nearest_cat(p)
 
 
 func _do(action: String, arg) -> void:
@@ -470,16 +542,21 @@ func _draw_placing() -> void:
 	if placing < 0:
 		return
 	# path and taken tiles tinted red
-	var mouse := get_viewport().get_mouse_position()
-	var t := _tile_for(mouse)
-	var ok: bool = game.can_place(placing, t.x, t.y)
+	var g := _ghost(pointer, dragging)
+	var t: Vector2i = g[0]
+	var ok: bool = g[1]
 	var cats: PackedFloat32Array = game.cats()
 	for i in range(0, cats.size(), 9):
 		draw_rect(Rect2(cp(Vector2(cats[i + 2], cats[i + 3])), Vector2(2, 2) * CELL_PX * map_scale), Color(0.64, 0.18, 0.18, 0.22))
 	var route: PackedVector2Array = game.route()
 	for v in route:
 		draw_rect(Rect2(cp(v - Vector2(0.5, 0.5)), Vector2.ONE * CELL_PX * map_scale), Color(0.64, 0.18, 0.18, 0.2))
-	if Rect2(map_origin, map_px * map_scale).has_point(mouse):
+	var aim := pointer - Vector2(0, LIFT) if dragging else pointer
+	if dragging:
+		# a soft dot where the finger is, joined to the lifted cat
+		draw_circle(pointer, 10.0, Color(0, 0, 0, 0.18))
+		draw_line(pointer, cp(Vector2(t) + Vector2(1, 1)), Color(0, 0, 0, 0.18), 2.0)
+	if _in_map(aim):
 		var centre := cp(Vector2(t) + Vector2(1, 1))
 		var r: float = game.cat_range(placing) * CELL_PX * map_scale
 		var col := Color("#1D9E75") if ok else Color("#E24B4A")
@@ -488,7 +565,7 @@ func _draw_placing() -> void:
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), Color(col, 0.5))
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
 		_draw_cat_face(centre, map_scale, placing, "")
-	var msg := "Drop the %s Cat on any green 2×2 spot" % KIND_NAMES[placing]
+	var msg := "Drag the %s Cat onto a green spot" % KIND_NAMES[placing]
 	var wdt := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24
 	var br := Rect2(Vector2((W - wdt) / 2.0, 40), Vector2(wdt, 22))
 	_box(br, Color.WHITE, Color("#0F6E56"))
@@ -520,11 +597,11 @@ func _draw_top() -> void:
 
 func _draw_bar() -> void:
 	# Left rail: upcoming bloons. Right rail: money, lives, play/ff, settings, then the cat shop.
-	draw_rect(Rect2(0, 0, RAIL, H), PAPER)
-	draw_rect(Rect2(W - RAIL, 0, RAIL, H), PAPER)
-	draw_line(Vector2(RAIL, 0), Vector2(RAIL, H), Color("#5F5E5A"), 2.0)
-	draw_line(Vector2(W - RAIL, 0), Vector2(W - RAIL, H), Color("#5F5E5A"), 2.0)
-	var rw := RAIL - SAFE - 8.0
+	draw_rect(Rect2(0, 0, RAIL_L, H), PAPER)
+	draw_rect(Rect2(W - RAIL_R, 0, RAIL_R, H), PAPER)
+	draw_line(Vector2(RAIL_L, 0), Vector2(RAIL_L, H), Color("#5F5E5A"), 2.0)
+	draw_line(Vector2(W - RAIL_R, 0), Vector2(W - RAIL_R, H), Color("#5F5E5A"), 2.0)
+	var rw := RAIL_R - SAFE - 8.0
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE
 	_text(Vector2(lx, 30), "Upcoming:", 16, Color("#5F5E5A"))
@@ -532,10 +609,10 @@ func _draw_bar() -> void:
 	var y := 62.0
 	for i in range(0, up.size(), 2):
 		_draw_bloon(Vector2(lx + 18, y), 14.0, up[i], false)
-		_text(Vector2(lx + 44, y + 8), "×%d" % up[i + 1], 22, Color("#444441"))
+		_text(Vector2(lx + 42, y + 8), "×%d" % up[i + 1], 20, Color("#444441"))
 		y += 54
 	# money and lives, stacked (right rail)
-	var rx := W - RAIL + 8.0
+	var rx := W - RAIL_R + 8.0
 	draw_circle(Vector2(rx + 12, 22), 10.0, Color("#FAC775"))
 	draw_arc(Vector2(rx + 12, 22), 10.0, 0, TAU, 20, Color("#854F0B"), 2.0)
 	draw_arc(Vector2(rx + 12, 22), 5.0, 0, TAU, 16, Color("#854F0B"), 1.5)
@@ -611,7 +688,7 @@ func _draw_card() -> void:
 	var rows := info.size() / 3
 	var ch := 50.0 + rows * 50.0 + 46.0
 	var pos := centre + Vector2(30, -40)
-	if pos.x + 214 > W - RAIL - 4:
+	if pos.x + 214 > W - RAIL_R - 4:
 		pos.x = centre.x - 30 - 214
 	pos.y = clamp(pos.y, 4.0, H - ch - 4.0)
 	var card := Rect2(pos, Vector2(214, ch))

@@ -17,7 +17,7 @@ canvas{display:block;margin:0 auto}
 // Web front end for BTD1--Cats. Game rules run in Rust (catpop.wasm);
 // this file only draws state and forwards taps, like godot/main.gd.
 "use strict";
-const W = 844, H = 390, RAIL = 232, SAFE = 52, CELL = 20;
+const W = 844, H = 390, RAIL_L = 150, RAIL_R = 200, SAFE = 52, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
 const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super"];
 const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1"];
 const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556"];
@@ -34,7 +34,7 @@ let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 let placing = -1, selected = 0, showSettings = false, fast = false;
 let soundOn = true, musicOn = true;
 let comment = "", commentT = 0, banner = "", bannerT = 0;
-let mouse = {x: -1, y: -1};
+let mouse = {x: -1, y: -1}, dragging = false, dragFrom = -1;
 const swing = {}, whichArm = {}, mood = {};
 let effects = [], hits = [];
 
@@ -52,13 +52,16 @@ async function boot() {
   }
   document.getElementById("msg").remove();
   MW = G.map_width() * CELL; MH = G.map_height() * CELL;
-  const avail = {w: W - 2 * RAIL - 8, h: H - 12};
+  const avail = {w: W - RAIL_L - RAIL_R - 8, h: H - 12};
   mapScale = Math.min(avail.w / MW, avail.h / MH);
-  mapOX = (W - MW * mapScale) / 2;
+  mapOX = RAIL_L + 4 + (avail.w - MW * mapScale) / 2;
+  mapOY = 6 + (avail.h - MH * mapScale) / 2;
   resize();
   addEventListener("resize", resize);
   cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; });
-  cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; tap(p); });
+  cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; press(p); });
+  cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
+  cv.addEventListener("pointercancel", () => { dragging = false; placing = -1; });
   addEventListener("keydown", e => { if (e.key === "Escape") { placing = -1; selected = 0; showSettings = false; } });
   let last = performance.now(), acc = 0;
   const loop = now => {
@@ -116,15 +119,49 @@ function tick(dt) {
 // ------------------------------------------------------------ input
 const inMap = p => p.x >= mapOX && p.y >= mapOY && p.x <= mapOX + MW * mapScale && p.y <= mapOY + MH * mapScale;
 const cellAt = p => [Math.floor((p.x - mapOX) / mapScale / CELL), Math.floor((p.y - mapOY) / mapScale / CELL)];
-const tileFor = p => [Math.round((p.x - mapOX) / mapScale / CELL) - 1, Math.round((p.y - mapOY) / mapScale / CELL) - 1];
 const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y <= r[1] + r[3];
 
+function press(p) {
+  // Pressing a shop cat starts a drag; everything else acts on press.
+  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings) {
+    if (G.money() >= G.cat_cost(h[2]) && G.phase() < 2) { selected = 0; placing = h[2]; dragging = true; dragFrom = h[2]; }
+    return;
+  }
+  tap(p);
+}
+function release(p) {
+  if (!dragging) return;
+  dragging = false;
+  const g = ghost(p, true);
+  if (inMap({x: p.x, y: p.y - LIFT}) && g.ok) { if (G.place(placing, g.x, g.y)) placing = -1; return; }
+  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && h[2] === dragFrom) return;
+  placing = -1;
+}
+// Where a cat would land: lifted above the finger while dragging, and
+// snapped to the nearest open tile within 2 cells.
+function ghost(p, lifted) {
+  const q = lifted ? {x: p.x, y: p.y - LIFT} : p;
+  const mx = (q.x - mapOX) / mapScale / CELL, my = (q.y - mapOY) / mapScale / CELL;
+  const bx = Math.round(mx) - 1, by = Math.round(my) - 1;
+  if (G.can_place(placing, bx, by)) return {x: bx, y: by, ok: true};
+  let best = {x: bx, y: by, ok: false}, bd = 1e9;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const tx = bx + dx, ty = by + dy;
+    if (G.can_place(placing, tx, ty)) { const d = (tx + 1 - mx) ** 2 + (ty + 1 - my) ** 2; if (d < bd) { bd = d; best = {x: tx, y: ty, ok: true}; } }
+  }
+  return best;
+}
+function nearestCat(p) {
+  const cats = floats(G.cats()); let best = 0, bd = TAP_RADIUS;
+  for (let i = 0; i < cats.length; i += 9) { const [cx, cy] = cp(cats[i+2] + 1, cats[i+3] + 1), d = Math.hypot(cx - p.x, cy - p.y); if (d < bd) { bd = d; best = cats[i]; } }
+  return best;
+}
 function tap(p) {
   for (const h of hits) if (inRect(h[0], p)) { act(h[1], h[2]); return; }
   if (showSettings) return;
   if (!inMap(p)) { placing = -1; selected = 0; return; }
-  if (placing >= 0) { const [x, y] = tileFor(p); if (G.place(placing, x, y)) placing = -1; return; }
-  const [cx, cy] = cellAt(p); selected = G.cat_at(cx, cy);
+  if (placing >= 0) { const g = ghost(p, false); if (g.ok && G.place(placing, g.x, g.y)) placing = -1; return; }
+  selected = nearestCat(p);
 }
 function act(a, arg) {
   switch (a) {
@@ -294,14 +331,17 @@ function drawPlacing(route, cats) {
   for (let i = 0; i < route.length; i += 2) { const [x, y] = cp(route[i] - 0.5, route[i+1] - 0.5); ctx.fillRect(x, y, c, c); }
   ctx.fillStyle = "rgba(163,45,45,0.22)";
   for (let i = 0; i < cats.length; i += 9) { const [x, y] = cp(cats[i+2], cats[i+3]); ctx.fillRect(x, y, 2 * c, 2 * c); }
-  if (inMap(mouse)) {
-    const [tx, ty] = tileFor(mouse), ok = G.can_place(placing, tx, ty) === 1;
+  const aim = dragging ? {x: mouse.x, y: mouse.y - LIFT} : mouse;
+  const gh = ghost(mouse, dragging);
+  if (dragging) { ell(mouse.x, mouse.y, 10, 10, "rgba(0,0,0,0.18)"); const [gx, gy] = cp(gh.x + 1, gh.y + 1); line(mouse.x, mouse.y, gx, gy, "rgba(0,0,0,0.18)", 2); }
+  if (inMap(aim)) {
+    const tx = gh.x, ty = gh.y, ok = gh.ok;
     const [cx, cy] = cp(tx + 1, ty + 1), r = G.cat_range(placing) * c, col = ok ? GREEN : "#E24B4A";
     ell(cx, cy, r, r, col + "1F", col, 2);
     const [x, y] = cp(tx, ty); ctx.fillStyle = col + "80"; ctx.fillRect(x, y, 2 * c, 2 * c); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x, y, 2 * c, 2 * c);
     catFace(cx, cy, mapScale, placing, "");
   }
-  const msg = `Drop the ${KIND_NAMES[placing]} Cat on any green 2×2 spot`;
+  const msg = `Drag the ${KIND_NAMES[placing]} Cat onto a green spot`;
   ctx.font = "600 13px system-ui, sans-serif"; const w = ctx.measureText(msg).width + 24;
   box((W - w) / 2, 40, w, 22, "#fff", "#0F6E56", 1, 11); txt(msg, W / 2, 55, 13, "#085041", "center");
 }
@@ -323,13 +363,13 @@ function drawTop() {
 
 function drawBar() {
   // Left rail: upcoming bloons. Right rail: money, lives, play/ff, settings, then the cat shop.
-  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, RAIL, H); ctx.fillRect(W - RAIL, 0, RAIL, H);
-  line(RAIL, 0, RAIL, H, "#5F5E5A", 2); line(W - RAIL, 0, W - RAIL, H, "#5F5E5A", 2);
-  const rw = RAIL - SAFE - 8, lx = SAFE;
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, RAIL_L, H); ctx.fillRect(W - RAIL_R, 0, RAIL_R, H);
+  line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
+  const rw = RAIL_R - SAFE - 8, lx = SAFE;
   txt("Upcoming:", lx, 30, 16, "#5F5E5A", "left");
   const up = floats(G.upcoming()); let y = 62;
-  for (let i = 0; i < up.length; i += 2) { bloon(lx + 18, y, 14, up[i], false); txt("×" + up[i+1], lx + 44, y + 8, 22, "#444441", "left", 700); y += 54; }
-  const rx = W - RAIL + 8;
+  for (let i = 0; i < up.length; i += 2) { bloon(lx + 18, y, 14, up[i], false); txt("×" + up[i+1], lx + 42, y + 8, 20, "#444441", "left", 700); y += 54; }
+  const rx = W - RAIL_R + 8;
   ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
   txt(fmt(G.money()), rx + rw, 31, 24, "#633806", "right", 700);
   heart(rx + 12, 52, 10); txt(String(G.lives()), rx + rw, 62, 24, "#791F1F", "right", 700);
@@ -363,7 +403,7 @@ function drawCard(cats) {
   const k = cats[idx+1], [cx, cy] = cp(cats[idx+2] + 1, cats[idx+3] + 1);
   const info = text(G.upgrade_info(k)).split("\n").filter(s => s.length), rows = info.length / 3;
   const ch = 50 + rows * 50 + 46; let px = cx + 30, py = cy - 40;
-  if (px + 214 > W - RAIL - 4) px = cx - 30 - 214;
+  if (px + 214 > W - RAIL_R - 4) px = cx - 30 - 214;
   py = Math.max(4, Math.min(py, H - ch - 4));
   const card = [px, py, 214, ch];
   box(...card, "#fff", DARK[k], 2, 14); hits.push([card, "noop"]);

@@ -16,10 +16,12 @@ func _process(_d: float) -> bool:
 		g.place(0, 6, 7)
 		g.place(1, 12, 12)
 		main.placing = 0
-		Input.warp_mouse(Vector2(330, 120))
+		main.dragging = true
+		main.pointer = main.cp(Vector2(7, 15)) + Vector2(0, main.LIFT)
 	if frame == 15:
 		_shot("placing")
 		main.placing = -1
+		main.dragging = false
 		g.start_round()
 	if frame == 200:
 		_shot("playing")
