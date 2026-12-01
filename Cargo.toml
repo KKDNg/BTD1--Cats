@@ -1,3 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/catpop_core", "crates/catpop_godot"]
+members = ["crates/catpop_core", "crates/catpop_godot", "crates/catpop_wasm"]
+
+[profile.release]
+opt-level = "s"
+lto = true

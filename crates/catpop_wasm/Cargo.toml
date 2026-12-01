@@ -1,0 +1,11 @@
+[package]
+name = "catpop_wasm"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+catpop_core = { path = "../catpop_core" }
+

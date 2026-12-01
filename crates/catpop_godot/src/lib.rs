@@ -194,7 +194,7 @@ impl CatGame {
         for slot in [1u8, 2] {
             if let Some(u) = ups.iter().find(|u| u.kind == k && u.slot == slot) {
                 out.push(&GString::from(u.name.as_str()));
-                out.push(&GString::from(describe(u).as_str()));
+                out.push(&GString::from(u.describe().as_str()));
                 out.push(&GString::from(u.cost.to_string().as_str()));
             }
         }
@@ -292,24 +292,5 @@ impl CatGame {
             out.push(&d.to_variant());
         }
         out
-    }
-}
-
-fn describe(u: &catpop_core::Upgrade) -> String {
-    use catpop_core::upgrade::{Change, Stat};
-    let what = match u.stat {
-        Stat::Pierce => "pierce",
-        Stat::Range => "range",
-        Stat::AttackInterval => "attack speed",
-        Stat::Freeze => "freeze time",
-        Stat::BlastRadius => "blast size",
-    };
-    match (u.stat, u.change) {
-        (Stat::Pierce, Change::Set(v)) => format!("Pops {} bloons", v as i32),
-        (Stat::AttackInterval, Change::Multiply(v)) => {
-            format!("+{}% attack speed", ((1.0 / v - 1.0) * 100.0).round() as i32)
-        }
-        (_, Change::Multiply(v)) => format!("+{}% {what}", ((v - 1.0) * 100.0).round() as i32),
-        (_, Change::Set(v)) => format!("{what} {v}"),
     }
 }

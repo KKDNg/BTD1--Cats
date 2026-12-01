@@ -36,6 +36,27 @@ pub struct Upgrade {
     pub change: Change,
 }
 
+impl Upgrade {
+    /// Short player-facing description, e.g. "+40% range".
+    pub fn describe(&self) -> String {
+        let what = match self.stat {
+            Stat::Pierce => "pierce",
+            Stat::Range => "range",
+            Stat::AttackInterval => "attack speed",
+            Stat::Freeze => "freeze time",
+            Stat::BlastRadius => "blast size",
+        };
+        match (self.stat, self.change) {
+            (Stat::Pierce, Change::Set(v)) => format!("Pops {} bloons", v as i32),
+            (Stat::AttackInterval, Change::Multiply(v)) => {
+                format!("+{}% attack speed", ((1.0 / v - 1.0) * 100.0).round() as i32)
+            }
+            (_, Change::Multiply(v)) => format!("+{}% {what}", ((v - 1.0) * 100.0).round() as i32),
+            (_, Change::Set(v)) => format!("{what} {v}"),
+        }
+    }
+}
+
 impl Change {
     fn apply(self, v: f32) -> f32 {
         match self {
