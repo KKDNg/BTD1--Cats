@@ -6,7 +6,8 @@ extends Node2D
 # ---------------------------------------------------------------- layout
 const W := 844.0
 const H := 390.0
-const BAR_H := 104.0
+const RAIL := 232.0              # width of each side rail
+const SAFE := 52.0               # keep clear of rounded corners and the camera cut-out
 const CELL_PX := 20.0              # cell size in map-space px
 var map_scale := 1.0               # map space -> screen
 var map_origin := Vector2.ZERO     # top-left of the map on screen
@@ -60,7 +61,7 @@ func _ready() -> void:
 
 func _layout() -> void:
 	map_px = Vector2(game.map_width(), game.map_height()) * CELL_PX
-	var avail := Vector2(W, H - BAR_H - 10.0)
+	var avail := Vector2(W - 2.0 * RAIL - 8.0, H - 12.0)
 	map_scale = minf(avail.x / map_px.x, avail.y / map_px.y)
 	var size := map_px * map_scale
 	map_origin = Vector2((W - size.x) / 2.0, 6.0)
@@ -518,62 +519,63 @@ func _draw_top() -> void:
 
 
 func _draw_bar() -> void:
-	var top := H - BAR_H
-	draw_rect(Rect2(0, top, W, BAR_H), PAPER)
-	draw_line(Vector2(0, top), Vector2(W, top), Color("#5F5E5A"), 2.0)
-	# shop (bottom left)
+	# Left rail: cat shop. Right rail: money, lives, play/ff, settings, upcoming.
+	draw_rect(Rect2(0, 0, RAIL, H), PAPER)
+	draw_rect(Rect2(W - RAIL, 0, RAIL, H), PAPER)
+	draw_line(Vector2(RAIL, 0), Vector2(RAIL, H), Color("#5F5E5A"), 2.0)
+	draw_line(Vector2(W - RAIL, 0), Vector2(W - RAIL, H), Color("#5F5E5A"), 2.0)
+	var lx := SAFE
+	var rw := RAIL - SAFE - 8.0
 	for k in 5:
-		var r := Rect2(Vector2(10 + k * 60, top + 10), Vector2(56, 84))
+		var r := Rect2(Vector2(lx, 8 + k * 75), Vector2(rw, 70))
 		var afford: bool = game.money() >= game.cat_cost(k)
 		var sel := placing == k
 		_box(r, Color("#E1F5EE") if sel else Color.WHITE, GREEN if sel else Color("#D3D1C7"), 3.0 if sel else 1.0)
-		var a := 1.0 if afford else 0.45
-		_draw_cat_face(r.position + Vector2(28, 30), 0.9, k, "")
+		_draw_cat_face(r.position + Vector2(36, 32), 1.05, k, "")
 		if not afford:
 			draw_rect(r.grow(-1), Color(1, 1, 1, 0.55))
-		_text(r.position + Vector2(0, 62), KIND_NAMES[k], 12, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, 56)
-		_text(r.position + Vector2(0, 77), _fmt(game.cat_cost(k)), 12, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, 56)
+		_text(r.position + Vector2(74, 30), KIND_NAMES[k], 17, INK if afford else Color("#888780"))
+		_text(r.position + Vector2(74, 53), _fmt(game.cat_cost(k)), 15, Color("#3B6D11") if afford else Color("#5F5E5A"))
 		hits.append([r, "shop", k])
-	# money / lives, then play-or-ff, then settings (bottom middle)
-	var mx := 330.0
-	draw_line(Vector2(mx - 10, top + 8), Vector2(mx - 10, H - 8), Color("#D3D1C7"))
-	draw_line(Vector2(W - 250, top + 8), Vector2(W - 250, H - 8), Color("#D3D1C7"))
-	var sx := mx + 16.0
-	draw_circle(Vector2(sx + 10, top + 36), 9.0, Color("#FAC775"))
-	draw_arc(Vector2(sx + 10, top + 36), 9.0, 0, TAU, 20, Color("#854F0B"), 2.0)
-	draw_arc(Vector2(sx + 10, top + 36), 4.5, 0, TAU, 16, Color("#854F0B"), 1.5)
-	_text(Vector2(sx + 24, top + 44), _fmt(game.money()), 22, Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, 56)
-	_heart(Vector2(sx + 10, top + 68), 9.0)
-	_text(Vector2(sx + 24, top + 76), str(game.lives()), 22, Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, 56)
-	var pr := Rect2(Vector2(sx + 96, top + 24), Vector2(56, 56))
+	var rx := W - RAIL + 8.0
+	# money and lives, stacked
+	draw_circle(Vector2(rx + 14, 30), 11.0, Color("#FAC775"))
+	draw_arc(Vector2(rx + 14, 30), 11.0, 0, TAU, 20, Color("#854F0B"), 2.0)
+	draw_arc(Vector2(rx + 14, 30), 5.5, 0, TAU, 16, Color("#854F0B"), 1.5)
+	_text(Vector2(rx + 34, 39), _fmt(game.money()), 26, Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 34)
+	_heart(Vector2(rx + 14, 66), 11.0)
+	_text(Vector2(rx + 34, 77), str(game.lives()), 26, Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 34)
+	# start/fast-forward and settings, side by side
+	var bw := (rw - 8.0) / 2.0
+	var pr := Rect2(Vector2(rx, 96), Vector2(bw, 60))
 	var idle: bool = game.phase() == 0
 	_box(pr, Color("#0F6E56") if fast else GREEN)
 	var pc := pr.get_center()
 	if idle:
-		draw_colored_polygon(PackedVector2Array([pc + Vector2(-7, -11), pc + Vector2(11, 0), pc + Vector2(-7, 11)]), Color.WHITE)
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-8, -12), pc + Vector2(12, 0), pc + Vector2(-8, 12)]), Color.WHITE)
 	else:
-		for o in [-8.0, 2.0]:
-			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -9), pc + Vector2(o + 9, 0), pc + Vector2(o, 9)]), Color.WHITE)
+		for o in [-9.0, 2.0]:
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -10), pc + Vector2(o + 10, 0), pc + Vector2(o, 10)]), Color.WHITE)
 		if fast:
-			_text(pr.position + Vector2(0, 52), "2x", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 56)
+			_text(pr.position + Vector2(0, 56), "2x", 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
 	hits.append([pr, "play", null])
-	var sr := Rect2(Vector2(sx + 162, top + 24), Vector2(56, 56))
+	var sr := Rect2(Vector2(rx + bw + 8.0, 96), Vector2(bw, 60))
 	_box(sr, Color.WHITE, Color("#B4B2A9"))
-	_cog(sr.get_center(), 11.0)
+	_cog(sr.get_center(), 12.0)
 	hits.append([sr, "settings", null])
-	# upcoming (bottom right)
-	var ux := W - 238.0
-	_text(Vector2(ux, top + 24), "Upcoming:", 13, Color("#5F5E5A"))
+	# upcoming bloons
+	draw_line(Vector2(rx, 172), Vector2(rx + rw, 172), Color("#D3D1C7"))
+	_text(Vector2(rx, 194), "Upcoming:", 15, Color("#5F5E5A"))
 	var up: PackedInt32Array = game.upcoming()
-	var x := ux
-	var y := top + 46
+	var x := rx
+	var y := 222.0
 	for i in range(0, up.size(), 2):
-		if x > W - 40:
-			x = ux
-			y += 36
-		_draw_bloon(Vector2(x + 12, y), 10.0, up[i], false)
-		_text(Vector2(x, y + 28), "×%d" % up[i + 1], 12, Color("#444441"), HORIZONTAL_ALIGNMENT_CENTER, 24)
-		x += 40
+		if x + 40 > rx + rw:
+			x = rx
+			y += 46
+		_draw_bloon(Vector2(x + 16, y), 12.0, up[i], false)
+		_text(Vector2(x, y + 33), "×%d" % up[i + 1], 13, Color("#444441"), HORIZONTAL_ALIGNMENT_CENTER, 32)
+		x += 46
 
 
 func _heart(c: Vector2, r: float) -> void:
@@ -612,9 +614,9 @@ func _draw_card() -> void:
 	var rows := info.size() / 3
 	var ch := 50.0 + rows * 50.0 + 46.0
 	var pos := centre + Vector2(30, -40)
-	if pos.x + 214 > W - 4:
+	if pos.x + 214 > W - RAIL - 4:
 		pos.x = centre.x - 30 - 214
-	pos.y = clamp(pos.y, 4.0, H - BAR_H - ch - 4.0)
+	pos.y = clamp(pos.y, 4.0, H - ch - 4.0)
 	var card := Rect2(pos, Vector2(214, ch))
 	_box(card, Color.WHITE, DARK[k], 2.0)
 	hits.append([card, "noop", null])
