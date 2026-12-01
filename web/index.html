@@ -28,7 +28,7 @@ const INK = "#2C2C2A", PAPER = "#F1EFE8", GREEN = "#1D9E75";
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 let view = {s: 1, ox: 0, oy: 0};
 let G = null, mem = null;
-let mapScale = 1, mapOX = 0, mapOY = 6;
+let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 
 // UI state
 let placing = -1, selected = 0, showSettings = false, fast = false;
@@ -51,9 +51,10 @@ async function boot() {
     return;
   }
   document.getElementById("msg").remove();
+  MW = G.map_width() * CELL; MH = G.map_height() * CELL;
   const avail = {w: W, h: H - BAR_H - 10};
-  mapScale = Math.min(avail.w / 640, avail.h / 480);
-  mapOX = (W - 640 * mapScale) / 2;
+  mapScale = Math.min(avail.w / MW, avail.h / MH);
+  mapOX = (W - MW * mapScale) / 2;
   resize();
   addEventListener("resize", resize);
   cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; });
@@ -113,7 +114,7 @@ function tick(dt) {
 }
 
 // ------------------------------------------------------------ input
-const inMap = p => p.x >= mapOX && p.y >= mapOY && p.x <= mapOX + 640 * mapScale && p.y <= mapOY + 480 * mapScale;
+const inMap = p => p.x >= mapOX && p.y >= mapOY && p.x <= mapOX + MW * mapScale && p.y <= mapOY + MH * mapScale;
 const cellAt = p => [Math.floor((p.x - mapOX) / mapScale / CELL), Math.floor((p.y - mapOY) / mapScale / CELL)];
 const tileFor = p => [Math.round((p.x - mapOX) / mapScale / CELL) - 1, Math.round((p.y - mapOY) / mapScale / CELL) - 1];
 const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y <= r[1] + r[3];
@@ -223,7 +224,7 @@ function draw() {
 }
 
 function drawMap(route) {
-  ctx.fillStyle = "#B8D98C"; ctx.fillRect(mapOX, mapOY, 640 * mapScale, 480 * mapScale);
+  ctx.fillStyle = "#B8D98C"; ctx.fillRect(mapOX, mapOY, MW * mapScale, MH * mapScale);
   const pts = [cp(route[0] - 0.5, route[1])];
   for (let i = 0; i < route.length; i += 2) pts.push(cp(route[i], route[i+1]));
   pts.push(cp(route[route.length - 2], route[route.length - 1] - 0.5));

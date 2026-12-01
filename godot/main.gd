@@ -7,9 +7,10 @@ extends Node2D
 const W := 844.0
 const H := 390.0
 const BAR_H := 104.0
-const CELL_PX := 20.0              # cell size in the 640x480 map space
+const CELL_PX := 20.0              # cell size in map-space px
 var map_scale := 1.0               # map space -> screen
 var map_origin := Vector2.ZERO     # top-left of the map on screen
+var map_px := Vector2(640, 480)    # map size in map-space px (cells * CELL_PX)
 
 # ---------------------------------------------------------------- data
 const KIND_NAMES := ["Dart", "Tack", "Ice", "Bomb", "Super"]
@@ -58,9 +59,10 @@ func _ready() -> void:
 
 
 func _layout() -> void:
+	map_px = Vector2(game.map_width(), game.map_height()) * CELL_PX
 	var avail := Vector2(W, H - BAR_H - 10.0)
-	map_scale = min(avail.x / 640.0, avail.y / 480.0)
-	var size := Vector2(640, 480) * map_scale
+	map_scale = minf(avail.x / map_px.x, avail.y / map_px.y)
+	var size := map_px * map_scale
 	map_origin = Vector2((W - size.x) / 2.0, 6.0)
 
 
@@ -165,7 +167,7 @@ func _tap(p: Vector2) -> void:
 			return
 	if show_settings:
 		return
-	var in_map := Rect2(map_origin, Vector2(640, 480) * map_scale).has_point(p)
+	var in_map := Rect2(map_origin, map_px * map_scale).has_point(p)
 	if not in_map:
 		placing = -1
 		selected = 0
@@ -279,7 +281,7 @@ func _box(r: Rect2, fill: Color, border := Color(0, 0, 0, 0), bw := 1.0) -> void
 
 
 func _draw_map() -> void:
-	var r := Rect2(map_origin, Vector2(640, 480) * map_scale)
+	var r := Rect2(map_origin, map_px * map_scale)
 	draw_rect(r, Color("#B8D98C"))
 	var route: PackedVector2Array = game.route()
 	var pts := PackedVector2Array()
@@ -476,7 +478,7 @@ func _draw_placing() -> void:
 	var route: PackedVector2Array = game.route()
 	for v in route:
 		draw_rect(Rect2(cp(v - Vector2(0.5, 0.5)), Vector2.ONE * CELL_PX * map_scale), Color(0.64, 0.18, 0.18, 0.2))
-	if Rect2(map_origin, Vector2(640, 480) * map_scale).has_point(mouse):
+	if Rect2(map_origin, map_px * map_scale).has_point(mouse):
 		var centre := cp(Vector2(t) + Vector2(1, 1))
 		var r: float = game.cat_range(placing) * CELL_PX * map_scale
 		var col := Color("#1D9E75") if ok else Color("#E24B4A")

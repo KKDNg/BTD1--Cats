@@ -627,7 +627,7 @@ mod tests {
         g.place(CatKind::Tack, GridPos::new(12, 12)).unwrap();
         g.place(CatKind::Ice, GridPos::new(6, 7)).unwrap();
         g.place(CatKind::Bomb, GridPos::new(6, 13)).unwrap();
-        g.place(CatKind::Super, GridPos::new(23, 5)).unwrap();
+        g.place(CatKind::Super, GridPos::new(17, 5)).unwrap();
         let mut kinds = std::collections::HashSet::new();
         for _ in 0..8 {
             if g.phase != Phase::Idle {
