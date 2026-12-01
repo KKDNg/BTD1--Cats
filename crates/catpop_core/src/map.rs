@@ -63,7 +63,7 @@ impl Map {
         let rows: Vec<&str> = src
             .lines()
             .map(str::trim)
-            .filter(|l| !l.is_empty())
+            .filter(|l| !l.is_empty() && !l.starts_with("# "))
             .collect();
         if rows.is_empty() {
             return Err(MapError::Empty);
