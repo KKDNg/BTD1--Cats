@@ -20,7 +20,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Test game rules
         run: cargo test -p catpop_core
@@ -29,6 +29,7 @@ jobs:
       - name: Commit DLL
         shell: bash
         run: |
+          mkdir -p godot/bin
           cp target/release/catpop_godot.dll godot/bin/catpop_godot.dll
           git config user.name "BTD1--Cats build"
           git config user.email "build@localhost"
