@@ -12,6 +12,8 @@ func _initialize() -> void:
 func _process(_d: float) -> bool:
 	frame += 1
 	var g = main.game
+	if frame == 4:
+		_shot("idle")
 	if frame == 5:
 		g.place(0, 6, 7)
 		g.place(1, 12, 12)
@@ -23,6 +25,8 @@ func _process(_d: float) -> bool:
 		main.placing = -1
 		main.dragging = false
 		g.start_round()
+	if frame == 33:
+		_shot("glide")
 	if frame == 200:
 		_shot("playing")
 		main.selected = g.cat_at(6, 7)

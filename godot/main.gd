@@ -48,6 +48,10 @@ var comment := ""
 var comment_t := 0.0
 var banner := ""
 var banner_t := 0.0
+var cleared := ""                  # "Round 3 cleared  +100", shown on the centre card
+var round_t := 0.0                 # 0 = round card in the centre, 1 = up in the left rail
+var drag_left_button := false      # the drag went off the shop button at some point
+var desktop := not OS.has_feature("mobile")
 
 # per-cat animation state, keyed by cat id
 var swing := {}                    # arm swing 0..1
@@ -94,8 +98,7 @@ func _handle_events() -> void:
 					comment = e["comment"]
 					comment_t = 6.0
 			"round_cleared":
-				banner = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
-				banner_t = 2.5
+				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
 				fast = false
 			"attacked":
 				var id: int = e["cat"]
@@ -141,6 +144,13 @@ func _tick_animations(delta: float) -> void:
 	comment_t = max(0.0, comment_t - delta)
 	if banner_t < 900.0:
 		banner_t = max(0.0, banner_t - delta)
+	# The round card sits in the centre between rounds and glides up to the
+	# left rail when a round starts (and drops back down when it's cleared).
+	var target := 0.0 if game.phase() == 0 else 1.0
+	if round_t < target:
+		round_t = minf(target, round_t + delta / 0.6)
+	elif round_t > target:
+		round_t = maxf(target, round_t - delta / 0.35)
 
 
 # ================================================================== input
@@ -149,6 +159,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		pointer = event.position
 		hover_cell = _cell_at(event.position)
+		if dragging and not _on_shop(event.position, drag_from_shop):
+			drag_left_button = true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		# right-click cancels building (desktop)
+		_cancel_place()
+		selected = 0
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
 		if event.pressed:
@@ -156,9 +172,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_release(event.position)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		placing = -1
+		_cancel_place()
 		selected = 0
 		show_settings = false
+
+
+func _cancel_place() -> void:
+	placing = -1
+	dragging = false
+	drag_from_shop = -1
+
+
+func _on_shop(p: Vector2, k: int) -> bool:
+	for h in hits:
+		if h[1] == "shop" and h[2] == k and h[0].has_point(p):
+			return true
+	return false
+
+
+func _on_hit(p: Vector2, action: String) -> bool:
+	for h in hits:
+		if h[1] == action and h[0].has_point(p):
+			return true
+	return false
 
 
 func _press(p: Vector2) -> void:
@@ -170,6 +206,7 @@ func _press(p: Vector2) -> void:
 				placing = h[2]
 				dragging = true
 				drag_from_shop = h[2]
+				drag_left_button = false
 			return
 	_tap(p)
 
@@ -178,17 +215,16 @@ func _release(p: Vector2) -> void:
 	if not dragging:
 		return
 	dragging = false
-	var g := _ghost(p, true)
-	if _in_map(p - Vector2(0, LIFT)) and g[1]:
-		if game.place(placing, g[0].x, g[0].y) != 0:
-			placing = -1
+	# A quick tap on the shop button (finger never left it) keeps the cat
+	# picked, so the next tap on the map places it.
+	if _on_shop(p, drag_from_shop) and not drag_left_button:
 		return
-	# Released back on the shop button: treat it as a tap, keep the cat
-	# picked so the next tap on the map places it. Anywhere else cancels.
-	for h in hits:
-		if h[0].has_point(p) and h[1] == "shop" and h[2] == drag_from_shop:
-			return
-	placing = -1
+	# Dropped on a green spot: build. Anywhere else (off the grid, on the
+	# path, the side rails, the cancel button) cancels the build.
+	var g := _ghost(p, true)
+	if not _on_hit(p, "cancel_place") and _in_map(p - Vector2(0, LIFT)) and g[1]:
+		game.place(placing, g[0].x, g[0].y)
+	_cancel_place()
 
 
 func _in_map(p: Vector2) -> bool:
@@ -270,7 +306,9 @@ func _do(action: String, arg) -> void:
 				fast = not fast
 		"settings":
 			show_settings = true
-			placing = -1
+			_cancel_place()
+		"cancel_place":
+			_cancel_place()
 		"close_settings":
 			show_settings = false
 		"sound":
@@ -298,6 +336,8 @@ func _reset_ui() -> void:
 	fast = false
 	banner = ""
 	banner_t = 0.0
+	cleared = ""
+	round_t = 0.0
 	comment_t = 0.0
 	effects.clear()
 	swing.clear()
@@ -316,6 +356,7 @@ func _draw() -> void:
 	_draw_placing()
 	_draw_top()
 	_draw_bar()
+	_draw_round()
 	if selected != 0:
 		_draw_card()
 	if show_settings:
@@ -566,18 +607,21 @@ func _draw_placing() -> void:
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
 		_draw_cat_face(centre, map_scale, placing, "")
 	var msg := "Drag the %s Cat onto a green spot" % KIND_NAMES[placing]
-	var wdt := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24
+	if desktop:
+		msg = "Place the %s Cat on a green spot · right-click or Esc to cancel" % KIND_NAMES[placing]
+	var wdt := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24 + 26
 	var br := Rect2(Vector2((W - wdt) / 2.0, 40), Vector2(wdt, 22))
 	_box(br, Color.WHITE, Color("#0F6E56"))
 	_text(br.position + Vector2(12, 16), msg, 13, Color("#085041"))
+	# x button to cancel the build (works for mouse and touch)
+	var xc := Vector2(br.end.x - 13, br.get_center().y)
+	draw_circle(xc, 8.0, Color("#F1EFE8"))
+	draw_line(xc + Vector2(-3.5, -3.5), xc + Vector2(3.5, 3.5), Color("#5F5E5A"), 2.0)
+	draw_line(xc + Vector2(3.5, -3.5), xc + Vector2(-3.5, 3.5), Color("#5F5E5A"), 2.0)
+	hits.append([Rect2(xc - Vector2(16, 16), Vector2(32, 32)), "cancel_place", null])
 
 
 func _draw_top() -> void:
-	var s := "Round %d / %d" % [game.round(), game.total_rounds()]
-	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 32
-	var r := Rect2(Vector2((W - w) / 2.0, 8), Vector2(w, 28))
-	_box(r, INK)
-	_text(r.position + Vector2(16, 20), s, 18, Color.WHITE)
 	if comment_t > 0.0:
 		var cw := minf(420.0, font.get_string_size(comment, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28)
 		var cr := Rect2(Vector2((W - cw) / 2.0, 70), Vector2(cw, 26))
@@ -604,9 +648,9 @@ func _draw_bar() -> void:
 	var rw := RAIL_R - SAFE - 8.0
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE
-	_text(Vector2(lx, 30), "Upcoming:", 16, Color("#5F5E5A"))
+	_text(Vector2(lx, 96), "Upcoming:", 16, Color("#5F5E5A"))
 	var up: PackedInt32Array = game.upcoming()
-	var y := 62.0
+	var y := 128.0
 	for i in range(0, up.size(), 2):
 		_draw_bloon(Vector2(lx + 18, y), 14.0, up[i], false)
 		_text(Vector2(lx + 42, y + 8), "×%d" % up[i + 1], 20, Color("#444441"))
@@ -650,6 +694,34 @@ func _draw_bar() -> void:
 		_text(r.position + Vector2(0, 59), KIND_NAMES[k], 13, INK if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		_text(r.position + Vector2(0, 74), _fmt(game.cat_cost(k)), 13, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		hits.append([r, "shop", k])
+
+
+func _draw_round() -> void:
+	# One block that lives in two places: a big card in the middle of the map
+	# between rounds, and a small label above "Upcoming:" while a round plays.
+	if game.phase() >= 2:
+		return
+	var e := round_t * round_t * (3.0 - 2.0 * round_t)        # smoothstep
+	var s := lerpf(2.0, 1.0, e)
+	var box_w := 92.0 * s
+	var centre := map_origin + map_px * map_scale / 2.0
+	var top_c := centre - Vector2(box_w / 2.0, 34.0 * s + 14.0)
+	var top_r := Vector2(SAFE - 4.0, 12.0)
+	var pos := top_c.lerp(top_r, e)
+	var card_a := 1.0 - e
+	if placing >= 0:
+		card_a *= 0.2          # see the map while building between rounds
+	var num := "%d / %d" % [game.round(), game.total_rounds()]
+	if card_a > 0.01:
+		var cw := 260.0
+		var card := Rect2(Vector2(centre.x - cw / 2.0, pos.y - 14.0), Vector2(cw, 34.0 * s + 14.0 + 80.0))
+		_box(card, Color(1, 1, 1, 0.92 * card_a), Color(GREEN, card_a), 2.0)
+		var sub := cleared if cleared != "" else "Get your cats ready"
+		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
+	var a := maxf(card_a, e) if placing < 0 else maxf(0.2, e)
+	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(13.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	_text(pos + Vector2(0, 38.0 * s), num, int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 
 
 func _heart(c: Vector2, r: float) -> void:
