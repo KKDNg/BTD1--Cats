@@ -1,0 +1,40 @@
+name: Build web game
+
+# Compiles the Rust game rules to WebAssembly and commits web/catpop.wasm,
+# so web/index.html is a complete playable page.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/catpop_core/**"
+      - "crates/catpop_wasm/**"
+      - "data/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/web-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build WebAssembly
+        run: cargo build --release -p catpop_wasm --target wasm32-unknown-unknown
+      - name: Commit catpop.wasm
+        run: |
+          cp target/wasm32-unknown-unknown/release/catpop_wasm.wasm web/catpop.wasm
+          ls -la web/catpop.wasm
+          git config user.name "BTD1--Cats build"
+          git config user.email "build@localhost"
+          git add web/catpop.wasm
+          if git diff --cached --quiet; then echo "wasm unchanged"; exit 0; fi
+          git commit -m "Build web game [skip ci]"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1

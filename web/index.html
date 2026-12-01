@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>BTD1--Cats</title>
+<style>
+html,body{margin:0;height:100%;background:#7FA65A;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif}
+canvas{display:block;margin:0 auto}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="BTD1--Cats game"></canvas>
+<div id="msg">Loading…</div>
+<script>
+// Web front end for BTD1--Cats. Game rules run in Rust (catpop.wasm);
+// this file only draws state and forwards taps, like godot/main.gd.
+"use strict";
+const W = 844, H = 390, BAR_H = 104, CELL = 20;
+const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super"];
+const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1"];
+const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556"];
+const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0"];
+const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8"];
+const INK = "#2C2C2A", PAPER = "#F1EFE8", GREEN = "#1D9E75";
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let view = {s: 1, ox: 0, oy: 0};
+let G = null, mem = null;
+let mapScale = 1, mapOX = 0, mapOY = 6;
+
+// UI state
+let placing = -1, selected = 0, showSettings = false, fast = false;
+let soundOn = true, musicOn = true;
+let comment = "", commentT = 0, banner = "", bannerT = 0;
+let mouse = {x: -1, y: -1};
+const swing = {}, whichArm = {}, mood = {};
+let effects = [], hits = [];
+
+function floats(n) { return new Float32Array(mem.buffer, G.floats_ptr(), n).slice(); }
+function text(n) { return new TextDecoder().decode(new Uint8Array(mem.buffer, G.bytes_ptr(), n)); }
+
+async function boot() {
+  try {
+    const bytes = await (await fetch("catpop.wasm")).arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    G = instance.exports; mem = G.memory;
+  } catch (e) {
+    document.getElementById("msg").textContent = "Couldn't load the game: " + e;
+    return;
+  }
+  document.getElementById("msg").remove();
+  const avail = {w: W, h: H - BAR_H - 10};
+  mapScale = Math.min(avail.w / 640, avail.h / 480);
+  mapOX = (W - 640 * mapScale) / 2;
+  resize();
+  addEventListener("resize", resize);
+  cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; });
+  cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; tap(p); });
+  addEventListener("keydown", e => { if (e.key === "Escape") { placing = -1; selected = 0; showSettings = false; } });
+  let last = performance.now(), acc = 0;
+  const loop = now => {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!showSettings) {
+      acc += dt * (fast ? 2 : 1);
+      const step = G.step_seconds(), n = Math.floor(acc / step);
+      if (n > 0) { acc -= n * step; G.advance(Math.min(n, 12)); }
+    }
+    handleEvents(); tick(dt); draw();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  cv.style.width = W * s + "px"; cv.style.height = H * s + "px";
+  cv.style.marginTop = Math.max(0, (innerHeight - H * s) / 2) + "px";
+  cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
+  view.s = s * dpr;
+}
+function toGame(e) { const r = cv.getBoundingClientRect(); return {x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height}; }
+
+// ------------------------------------------------------------ events
+function handleEvents() {
+  const ev = floats(G.take_events());
+  for (let i = 0; i < ev.length; i += 4) {
+    const [t, a, b, c] = [ev[i], ev[i+1], ev[i+2], ev[i+3]];
+    if (t === 1) { const s = text(G.round_comment(a)); if (s) { comment = s; commentT = 6; } }
+    else if (t === 2) { banner = `Round ${a} cleared  +${b}`; bannerT = 2.5; fast = false; }
+    else if (t === 3) {
+      const k = b;
+      if (k === 0 || k === 3) swing[a] = 1;
+      else if (k === 4) { swing[a] = 1; whichArm[a] = 1 - (whichArm[a] || 0); }
+      else if (k === 1) mood[a] = ["scared", 0.45];
+      else if (k === 2) mood[a] = ["sneeze", 0.6];
+    }
+    else if (t === 4) effects.push(["pop", a * CELL, b * CELL, 0, 0, 0.25, TIER[c]]);
+    else if (t === 5) effects.push(["frost", a * CELL, b * CELL, c * CELL, 0, 0.45, "#B5D4F4"]);
+    else if (t === 6) effects.push(["blast", a * CELL, b * CELL, c * CELL, 0, 0.35, "#EF9F27"]);
+    else if (t === 8) { banner = "You won! All 50 rounds cleared"; bannerT = 999; }
+    else if (t === 9) { banner = "Out of lives"; bannerT = 999; }
+  }
+}
+function tick(dt) {
+  for (const id in swing) swing[id] = Math.max(0, swing[id] - dt * 5);
+  for (const id in mood) { mood[id][1] -= dt; if (mood[id][1] <= 0) delete mood[id]; }
+  effects.forEach(f => f[4] += dt); effects = effects.filter(f => f[4] < f[5]);
+  commentT = Math.max(0, commentT - dt);
+  if (bannerT < 900) bannerT = Math.max(0, bannerT - dt);
+}
+
+// ------------------------------------------------------------ input
+const inMap = p => p.x >= mapOX && p.y >= mapOY && p.x <= mapOX + 640 * mapScale && p.y <= mapOY + 480 * mapScale;
+const cellAt = p => [Math.floor((p.x - mapOX) / mapScale / CELL), Math.floor((p.y - mapOY) / mapScale / CELL)];
+const tileFor = p => [Math.round((p.x - mapOX) / mapScale / CELL) - 1, Math.round((p.y - mapOY) / mapScale / CELL) - 1];
+const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y <= r[1] + r[3];
+
+function tap(p) {
+  for (const h of hits) if (inRect(h[0], p)) { act(h[1], h[2]); return; }
+  if (showSettings) return;
+  if (!inMap(p)) { placing = -1; selected = 0; return; }
+  if (placing >= 0) { const [x, y] = tileFor(p); if (G.place(placing, x, y)) placing = -1; return; }
+  const [cx, cy] = cellAt(p); selected = G.cat_at(cx, cy);
+}
+function act(a, arg) {
+  switch (a) {
+    case "shop": selected = 0;
+      if (placing === arg) placing = -1;
+      else if (G.money() >= G.cat_cost(arg) && G.phase() < 2) placing = arg; break;
+    case "play": if (G.phase() === 0) { G.start_round(); fast = false; } else if (G.phase() === 1) fast = !fast; break;
+    case "settings": showSettings = true; placing = -1; break;
+    case "close_settings": showSettings = false; break;
+    case "sound": soundOn = !soundOn; break;
+    case "music": musicOn = !musicOn; break;
+    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; commentT = 0; effects = []; break;
+    case "quit": showSettings = false; break;
+    case "close_card": selected = 0; break;
+    case "upgrade": G.upgrade(selected, arg); break;
+    case "sell": G.sell(selected); selected = 0; break;
+  }
+}
+
+// ------------------------------------------------------------ drawing helpers
+const mp = (x, y) => [mapOX + x * mapScale, mapOY + y * mapScale];
+const cp = (x, y) => mp(x * CELL, y * CELL);
+function ell(x, y, rx, ry, fill, stroke, w) {
+  ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = w || 1; ctx.stroke(); }
+}
+function poly(pts, fill, stroke, w) {
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = w || 1; ctx.stroke(); }
+}
+function line(x1, y1, x2, y2, col, w) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.stroke(); }
+function txt(s, x, y, size, col, align, weight) { ctx.font = `${weight || 600} ${size}px system-ui, sans-serif`; ctx.fillStyle = col; ctx.textAlign = align || "left"; ctx.textBaseline = "alphabetic"; ctx.fillText(s, x, y); }
+function box(x, y, w, h, fill, stroke, bw, r) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r ?? 8);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = bw || 1; ctx.stroke(); }
+}
+function star(x, y, r, col, rot) {
+  const pts = []; for (let i = 0; i < 10; i++) { const a = (rot || 0) - Math.PI / 2 + Math.PI * 2 * i / 10, rr = i % 2 ? r * 0.45 : r; pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+  poly(pts, col);
+}
+const fmt = n => n.toLocaleString("en-US");
+
+// An original cat, head centred at (cx, cy); s ~ 1 for a 40px-wide cat.
+function catFace(cx, cy, s, k, m) {
+  const P = (x, y) => [cx + x * s, cy + y * s];
+  if (k === 4) poly([P(-12, 6), P(12, 6), P(17, 24), P(-17, 24)], "#E24B4A");
+  if (m === "scared") for (let i = 0; i < 16; i++) {
+    const a = Math.PI * 2 * i / 16, l = i % 2 ? 22 : 26, nx = -Math.sin(a) * 3.5, ny = Math.cos(a) * 3.5;
+    const bx = Math.cos(a) * 11, by = Math.sin(a) * 11;
+    poly([P(Math.cos(a) * l, Math.sin(a) * l), P(bx + nx, by + ny), P(bx - nx, by - ny)], FUR[k]);
+  }
+  ell(...P(0, 14), 11 * s, 7 * s, FUR[k], DARK[k], 1.2);
+  if (m === "scared") { poly([P(-15, -2), P(-17, -12), P(-5, -8)], FUR[k]); poly([P(15, -2), P(17, -12), P(5, -8)], FUR[k]); }
+  else for (const sd of [-1, 1]) { poly([P(13 * sd, -4), P(11 * sd, -18), P(2 * sd, -10)], FUR[k]); poly([P(10.5 * sd, -7), P(9.5 * sd, -14), P(5 * sd, -10)], INNER[k]); }
+  ell(...P(0, -1), 15 * s, 13 * s, FUR[k], DARK[k], 1.2);
+  if (k === 0) for (const dx of [-3, 0, 3]) line(...P(dx, -13), ...P(dx * 0.7, -9), DARK[k], 1.6 * s);
+  else if (k === 2) { line(...P(0, -13), ...P(0, -7), "#378ADD", 1.4 * s); line(...P(-2.6, -11.5), ...P(2.6, -8.5), "#378ADD", 1.4 * s); line(...P(2.6, -11.5), ...P(-2.6, -8.5), "#378ADD", 1.4 * s); }
+  else if (k === 4) star(...P(0, -10), 3.5 * s, "#FAC775");
+  if (m === "scared") { for (const sd of [-1, 1]) { ell(...P(6 * sd, -1), 4 * s, 4 * s, "#fff"); ell(...P(6 * sd, -1), 1.3 * s, 1.3 * s, INK); } ell(...P(0, 7), 2.6 * s, 3.2 * s, "#72243E"); }
+  else if (m === "sneeze") {
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(...P(sd * 9.5, 0)); ctx.lineTo(...P(sd * 6, -3)); ctx.lineTo(...P(sd * 2.5, 0)); ctx.strokeStyle = DARK[k]; ctx.lineWidth = 1.6 * s; ctx.stroke(); }
+    ell(...P(0, 7), 3.5 * s, 2.8 * s, "#72243E");
+  } else for (const sd of [-1, 1]) { ell(...P(6 * sd, -1), 2.4 * s, 3.2 * s, k === 3 ? "#FAC775" : INK); ell(...P(6 * sd + 0.8, -2.2), 0.9 * s, 0.9 * s, "#fff"); }
+  poly([P(-1.5, 3.5), P(1.5, 3.5), P(0, 5.2)], "#ED93B1");
+}
+function arm(sx, sy, ang, s, k, item) {
+  const dx = Math.cos(ang), dy = Math.sin(ang), px = sx + dx * 11 * s, py = sy + dy * 11 * s;
+  line(sx, sy, px, py, DARK[k], 5.5 * s); line(sx, sy, px, py, FUR[k], 4 * s);
+  if (item === "dart") { line(px - dx * 3 * s, py - dy * 3 * s, px + dx * 8 * s, py + dy * 8 * s, "#5F5E5A", 1.6 * s); ell(px - dx * 3 * s, py - dy * 3 * s, 1.6 * s, 1.6 * s, "#E24B4A"); }
+  else if (item === "bomb") ell(px + dx * 4 * s, py + dy * 4 * s, 4 * s, 4 * s, INK);
+  else if (item === "star") star(px + dx * 4 * s, py + dy * 4 * s, 3 * s, "#FAC775");
+  ell(px, py, 2.8 * s, 2.8 * s, FUR[k]);
+}
+function bloon(x, y, r, tier, frozen) {
+  poly([[x, y + r * 1.05], [x - r * 0.3, y + r * 1.5], [x + r * 0.3, y + r * 1.5]], TIER[tier]);
+  ell(x, y, r * 0.85, r, TIER[tier], frozen ? "#378ADD" : "#444441", frozen ? 2 : 1);
+  ell(x - r * 0.3, y - r * 0.4, r * 0.2, r * 0.3, "rgba(255,255,255,0.6)");
+  if (frozen) ell(x, y, r * 1.15, r * 1.3, "rgba(181,212,244,0.45)");
+}
+
+// ------------------------------------------------------------ frame
+function draw() {
+  ctx.setTransform(view.s, 0, 0, view.s, 0, 0);
+  ctx.fillStyle = "#7FA65A"; ctx.fillRect(0, 0, W, H);
+  hits = [];
+  const route = floats(G.route()), cats = floats(G.cats());
+  drawMap(route);
+  drawCats(cats);
+  const b = floats(G.bloons());
+  for (let i = 0; i < b.length; i += 4) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], b[i+3] > 0.5);
+  drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar();
+  if (selected) drawCard(cats);
+  if (showSettings) drawSettings();
+}
+
+function drawMap(route) {
+  ctx.fillStyle = "#B8D98C"; ctx.fillRect(mapOX, mapOY, 640 * mapScale, 480 * mapScale);
+  const pts = [cp(route[0] - 0.5, route[1])];
+  for (let i = 0; i < route.length; i += 2) pts.push(cp(route[i], route[i+1]));
+  pts.push(cp(route[route.length - 2], route[route.length - 1] - 0.5));
+  for (const [col, w] of [["#9E9C94", 24], ["#C9C6BC", 18]]) {
+    ctx.beginPath(); ctx.moveTo(...pts[0]); for (const p of pts.slice(1)) ctx.lineTo(...p);
+    ctx.strokeStyle = col; ctx.lineWidth = w * mapScale; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.stroke();
+  }
+  const strong = placing >= 0, w = G.map_width(), h = G.map_height();
+  ctx.strokeStyle = strong ? "rgba(23,52,4,0.45)" : "rgba(255,255,255,0.28)"; ctx.lineWidth = strong ? 1.4 : 1;
+  ctx.beginPath();
+  for (let x = 0; x <= w; x++) { const a = cp(x, 0), b = cp(x, h); ctx.moveTo(...a); ctx.lineTo(...b); }
+  for (let y = 0; y <= h; y++) { const a = cp(0, y), b = cp(w, y); ctx.moveTo(...a); ctx.lineTo(...b); }
+  ctx.stroke();
+}
+
+function drawCats(cats) {
+  const s = mapScale;
+  for (let i = 0; i < cats.length; i += 9) {
+    const id = cats[i], k = cats[i+1], tx = cats[i+2], ty = cats[i+3], aim = cats[i+4];
+    const [cx, cy] = cp(tx + 1, ty + 1);
+    if (id === selected) {
+      const r = cats[i+7] * CELL * mapScale;
+      ell(cx, cy, r, r, FUR[k] + "1F", DARK[k], 2);
+      const [x0, y0] = cp(tx, ty); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, 2 * CELL * mapScale, 2 * CELL * mapScale);
+    }
+    const m = mood[id] ? mood[id][0] : "";
+    catFace(cx, cy, s, k, m);
+    const sw = swing[id] || 0;
+    if (k === 0 || k === 3) arm(cx + 7 * s, cy + 6 * s, aim - sw * 1.3, s, k, sw > 0.4 ? "" : (k === 0 ? "dart" : "bomb"));
+    else if (k === 4) {
+      const a = whichArm[id] || 0;
+      arm(cx - 7 * s, cy + 6 * s, aim - (a === 0 ? sw * 1.1 : 0), s, k, a === 0 && sw > 0.4 ? "" : "star");
+      arm(cx + 7 * s, cy + 6 * s, aim - (a === 1 ? sw * 1.1 : 0), s, k, a === 1 && sw > 0.4 ? "" : "star");
+    } else if (k === 2 && m === "sneeze") txt("achoo", cx, cy - 18 * s, 14 * s, "#185FA5", "center");
+  }
+}
+
+function drawProjectiles() {
+  const p = floats(G.projectiles()), t = performance.now() / 80;
+  for (let i = 0; i < p.length; i += 6) {
+    const k = p[i], [x, y] = cp(p[i+1], p[i+2]), dx = p[i+3], dy = p[i+4], s = mapScale;
+    if (k === 0) { line(x - dx * 9 * s, y - dy * 9 * s, x, y, "#5F5E5A", 2.5); ell(x - dx * 9 * s, y - dy * 9 * s, 2, 2, "#E24B4A"); }
+    else if (k === 1) star(x, y, 5 * s, "#FAC775", t);
+    else if (k === 2) { const nx = -dy * 3 * s, ny = dx * 3 * s; poly([[x + dx * 6 * s, y + dy * 6 * s], [x - dx * 4 * s + nx, y - dy * 4 * s + ny], [x - dx * 4 * s - nx, y - dy * 4 * s - ny]], FUR[1]); }
+    else if (k === 3) {
+      const f = p[i+5], lift = 60 * 4 * f * (1 - f) * s;
+      ell(x, y + 4, 6 * s, 2.5 * s, "rgba(0,0,0,0.25)"); ell(x, y - lift, 6 * s, 6 * s, INK); ell(x + 3 * s, y - lift - 7 * s, 1.6 * s, 1.6 * s, "#EF9F27");
+    }
+  }
+}
+
+function drawEffects() {
+  for (const f of effects) {
+    const t = f[4] / f[5], [x, y] = mp(f[1], f[2]), a = 1 - t;
+    ctx.globalAlpha = Math.max(0, a);
+    if (f[0] === "pop") { const r = (4 + 30 * t) * mapScale; ell(x, y, r, r, null, f[6], 2); }
+    else if (f[0] === "frost") { const r = f[3] * mapScale * t; ctx.globalAlpha = 0.45 * a; ell(x, y, r, r, f[6]); ctx.globalAlpha = a; ell(x, y, r, r, null, "#378ADD", 1.5); }
+    else if (f[0] === "blast") { const r = Math.max(4, f[3] * mapScale * t); ctx.globalAlpha = 0.5 * a; ell(x, y, r, r, f[6]); ctx.globalAlpha = a; ell(x, y, r, r, null, "#D85A30", 2); }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawPlacing(route, cats) {
+  if (placing < 0) return;
+  const c = CELL * mapScale;
+  ctx.fillStyle = "rgba(163,45,45,0.2)";
+  for (let i = 0; i < route.length; i += 2) { const [x, y] = cp(route[i] - 0.5, route[i+1] - 0.5); ctx.fillRect(x, y, c, c); }
+  ctx.fillStyle = "rgba(163,45,45,0.22)";
+  for (let i = 0; i < cats.length; i += 9) { const [x, y] = cp(cats[i+2], cats[i+3]); ctx.fillRect(x, y, 2 * c, 2 * c); }
+  if (inMap(mouse)) {
+    const [tx, ty] = tileFor(mouse), ok = G.can_place(placing, tx, ty) === 1;
+    const [cx, cy] = cp(tx + 1, ty + 1), r = G.cat_range(placing) * c, col = ok ? GREEN : "#E24B4A";
+    ell(cx, cy, r, r, col + "1F", col, 2);
+    const [x, y] = cp(tx, ty); ctx.fillStyle = col + "80"; ctx.fillRect(x, y, 2 * c, 2 * c); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x, y, 2 * c, 2 * c);
+    catFace(cx, cy, mapScale, placing, "");
+  }
+  const msg = `Drop the ${KIND_NAMES[placing]} Cat on any green 2×2 spot`;
+  ctx.font = "600 13px system-ui, sans-serif"; const w = ctx.measureText(msg).width + 24;
+  box((W - w) / 2, 40, w, 22, "#fff", "#0F6E56", 1, 11); txt(msg, W / 2, 55, 13, "#085041", "center");
+}
+
+function drawTop() {
+  const s = `Round ${G.round()} / ${G.total_rounds()}`;
+  ctx.font = "700 18px system-ui, sans-serif"; const w = ctx.measureText(s).width + 32;
+  box((W - w) / 2, 8, w, 28, INK, null, 1, 14); txt(s, W / 2, 28, 18, "#fff", "center", 700);
+  if (commentT > 0) {
+    ctx.font = "600 14px system-ui, sans-serif"; const cw = Math.min(420, ctx.measureText(comment).width + 28);
+    box((W - cw) / 2, 70, cw, 26, "#fff", "#D3D1C7", 1, 10); txt(comment, W / 2, 88, 14, INK, "center");
+  }
+  if (bannerT > 0) {
+    ctx.font = "700 20px system-ui, sans-serif"; const bw = ctx.measureText(banner).width + 40;
+    box((W - bw) / 2, 120, bw, 40, "#fff", GREEN, 2, 10); txt(banner, W / 2, 147, 20, "#085041", "center", 700);
+    if (G.phase() >= 2) { const r = [W / 2 - 60, 168, 120, 40]; box(...r, GREEN, null, 1, 10); txt("Play again", W / 2, 194, 16, "#fff", "center"); hits.push([r, "restart"]); }
+  }
+}
+
+function drawBar() {
+  const top = H - BAR_H;
+  ctx.fillStyle = PAPER; ctx.fillRect(0, top, W, BAR_H); line(0, top, W, top, "#5F5E5A", 2);
+  for (let k = 0; k < 5; k++) {
+    const r = [10 + k * 60, top + 10, 56, 84], afford = G.money() >= G.cat_cost(k), sel = placing === k;
+    box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
+    catFace(r[0] + 28, r[1] + 30, 0.9, k, "");
+    if (!afford) box(r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, "rgba(255,255,255,0.55)", null, 1, 9);
+    txt(KIND_NAMES[k], r[0] + 28, r[1] + 62, 12, afford ? INK : "#888780", "center");
+    txt(fmt(G.cat_cost(k)), r[0] + 28, r[1] + 77, 12, afford ? "#3B6D11" : "#5F5E5A", "center");
+    hits.push([r, "shop", k]);
+  }
+  line(320, top + 8, 320, H - 8, "#D3D1C7", 1); line(W - 250, top + 8, W - 250, H - 8, "#D3D1C7", 1);
+  const sx = 346;
+  ell(sx + 10, top + 36, 9, 9, "#FAC775", "#854F0B", 2); ell(sx + 10, top + 36, 4.5, 4.5, null, "#854F0B", 1.5);
+  txt(fmt(G.money()), sx + 80, top + 44, 22, "#633806", "right", 700);
+  heart(sx + 10, top + 68, 9); txt(String(G.lives()), sx + 80, top + 76, 22, "#791F1F", "right", 700);
+  const pr = [sx + 96, top + 24, 56, 56], idle = G.phase() === 0;
+  box(...pr, fast ? "#0F6E56" : GREEN, null, 1, 14);
+  const pcx = pr[0] + 28, pcy = pr[1] + 28;
+  if (idle) poly([[pcx - 7, pcy - 11], [pcx + 11, pcy], [pcx - 7, pcy + 11]], "#fff");
+  else { for (const o of [-8, 2]) poly([[pcx + o, pcy - 9], [pcx + o + 9, pcy], [pcx + o, pcy + 9]], "#fff"); if (fast) txt("2x", pcx, pr[1] + 52, 11, "#fff", "center"); }
+  hits.push([pr, "play"]);
+  const sr = [sx + 162, top + 24, 56, 56]; box(...sr, "#fff", "#B4B2A9", 1, 14); cog(sr[0] + 28, sr[1] + 28, 11); hits.push([sr, "settings"]);
+  const ux = W - 238; txt("Upcoming:", ux, top + 24, 13, "#5F5E5A", "left");
+  const up = floats(G.upcoming()); let x = ux, y = top + 46;
+  for (let i = 0; i < up.length; i += 2) {
+    if (x > W - 40) { x = ux; y += 36; }
+    bloon(x + 12, y, 10, up[i], false); txt("×" + up[i+1], x + 12, y + 28, 12, "#444441", "center"); x += 40;
+  }
+}
+function heart(x, y, r) { ell(x - r * 0.45, y - r * 0.2, r * 0.55, r * 0.55, "#E24B4A"); ell(x + r * 0.45, y - r * 0.2, r * 0.55, r * 0.55, "#E24B4A"); poly([[x - r, y], [x + r, y], [x, y + r]], "#E24B4A"); }
+function cog(x, y, r) {
+  for (let i = 0; i < 8; i++) { const a = Math.PI * 2 * i / 8; line(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, x + Math.cos(a) * r * 1.15, y + Math.sin(a) * r * 1.15, "#444441", 4); }
+  ell(x, y, r * 0.8, r * 0.8, null, "#444441", 2.4); ell(x, y, r * 0.32, r * 0.32, null, "#444441", 2);
+}
+
+function drawCard(cats) {
+  let idx = -1; for (let i = 0; i < cats.length; i += 9) if (cats[i] === selected) idx = i;
+  if (idx < 0) { selected = 0; return; }
+  const k = cats[idx+1], [cx, cy] = cp(cats[idx+2] + 1, cats[idx+3] + 1);
+  const info = text(G.upgrade_info(k)).split("\n").filter(s => s.length), rows = info.length / 3;
+  const ch = 50 + rows * 50 + 46; let px = cx + 30, py = cy - 40;
+  if (px + 214 > W - 4) px = cx - 30 - 214;
+  py = Math.max(4, Math.min(py, H - BAR_H - ch - 4));
+  const card = [px, py, 214, ch];
+  box(...card, "#fff", DARK[k], 2, 14); hits.push([card, "noop"]);
+  catFace(px + 20, py + 24, 0.7, k, ""); txt(`${KIND_NAMES[k]} Cat`, px + 40, py + 30, 17, INK, "left", 700);
+  const close = [px + 170, py + 6, 36, 36]; box(...close, "#fff", "#D3D1C7", 1, 10);
+  line(close[0] + 12, close[1] + 12, close[0] + 24, close[1] + 24, "#444441", 2.2); line(close[0] + 24, close[1] + 12, close[0] + 12, close[1] + 24, "#444441", 2.2);
+  hits.unshift([close, "close_card"]);
+  let y = py + 48;
+  for (let slot = 0; slot < rows; slot++) {
+    const bought = cats[idx + 5 + slot] > 0.5, cost = +info[slot * 3 + 2], r = [px + 8, y, 198, 44];
+    if (bought) {
+      box(...r, "#E1F5EE", "#5DCAA5", 1, 10);
+      txt(info[slot * 3], r[0] + 8, r[1] + 18, 14, "#085041", "left", 700); txt(info[slot * 3 + 1], r[0] + 8, r[1] + 35, 12, "#0F6E56", "left", 500);
+      txt("Bought", r[0] + 190, r[1] + 27, 13, "#0F6E56", "right", 700);
+    } else {
+      const afford = G.money() >= cost;
+      box(...r, "#fff", afford ? GREEN : "#D3D1C7", 2, 10);
+      txt(info[slot * 3], r[0] + 8, r[1] + 18, 14, INK, "left", 700); txt(info[slot * 3 + 1], r[0] + 8, r[1] + 35, 12, "#5F5E5A", "left", 500);
+      txt(fmt(cost), r[0] + 190, r[1] + 27, 15, afford ? "#3B6D11" : "#888780", "right", 700);
+      hits.unshift([r, "upgrade", slot + 1]);
+    }
+    y += 50;
+  }
+  const sell = [px + 8, y, 198, 38]; box(...sell, "#FCEBEB", "#E24B4A", 1, 10);
+  txt(`Sell for ${fmt(G.sell_value(selected))}`, px + 107, y + 25, 14, "#791F1F", "center", 700);
+  hits.unshift([sell, "sell"]);
+}
+
+function drawSettings() {
+  hits = [];
+  ctx.fillStyle = "rgba(44,44,42,0.55)"; ctx.fillRect(0, 0, W, H);
+  const r = [W / 2 - 150, H / 2 - 110, 300, 220]; box(...r, "#fff", "#5F5E5A", 2, 16);
+  hits.push([[0, 0, W, H], "noop"]);
+  txt("Settings", r[0] + 16, r[1] + 34, 22, INK, "left", 700);
+  const close = [r[0] + 244, r[1] + 10, 40, 40]; box(...close, "#fff", "#D3D1C7", 1, 10);
+  line(close[0] + 13, close[1] + 13, close[0] + 27, close[1] + 27, "#444441", 2.2); line(close[0] + 27, close[1] + 13, close[0] + 13, close[1] + 27, "#444441", 2.2);
+  hits.unshift([close, "close_settings"]);
+  let y = r[1] + 62;
+  for (const [label, on, a] of [["Sound effects", soundOn, "sound"], ["Music", musicOn, "music"]]) {
+    txt(label, r[0] + 16, y + 24, 16, INK, "left");
+    box(r[0] + 236, y + 8, 48, 28, on ? GREEN : "#B4B2A9", null, 1, 14); ell(r[0] + 236 + (on ? 34 : 14), y + 22, 12, 12, "#fff");
+    hits.unshift([[r[0], y, 300, 44], a]); y += 48;
+  }
+  const rb = [r[0] + 16, y + 10, 128, 44]; box(...rb, PAPER, "#B4B2A9", 1, 10); txt("Restart game", rb[0] + 64, rb[1] + 28, 15, INK, "center"); hits.unshift([rb, "restart"]);
+  const qb = [r[0] + 156, y + 10, 128, 44]; box(...qb, "#FCEBEB", "#E24B4A", 1, 10); txt("Back to game", qb[0] + 64, qb[1] + 28, 15, "#791F1F", "center"); hits.unshift([qb, "quit"]);
+}
+
+boot();
+</script>
+</body>
+</html>
