@@ -221,8 +221,8 @@ mod tests {
     #[test]
     fn position_follows_route() {
         let map = Map::from_ascii(TRACK_1).unwrap();
-        assert_eq!(map.point_at(0.5), (0.5, 11.5)); // entrance centre
+        assert_eq!(map.point_at(0.5), (0.5, 9.5)); // entrance centre
         let end = map.route_length() - 0.5;
-        assert_eq!(map.point_at(end), (13.5, 0.5)); // exit centre
+        assert_eq!(map.point_at(end), (14.5, 0.5)); // exit centre
     }
 }

@@ -227,8 +227,8 @@ mod tests {
         assert_eq!(can_place(&map, &cats, GridPos::new(7, 8)), Err(PlaceError::Occupied));
         // Right next to it is fine.
         assert_eq!(can_place(&map, &cats, GridPos::new(8, 7)), Ok(()));
-        // Touching the path (column 10 is path).
-        assert_eq!(can_place(&map, &cats, GridPos::new(9, 7)), Err(PlaceError::NotGrass));
+        // Touching the path (column 11 is path).
+        assert_eq!(can_place(&map, &cats, GridPos::new(10, 7)), Err(PlaceError::NotGrass));
         // Hanging off the map edge.
         assert_eq!(can_place(&map, &cats, GridPos::new(31, 0)), Err(PlaceError::NotGrass));
     }
@@ -240,7 +240,7 @@ mod tests {
         let mut near = Bloon::new(1, BloonTier::Red);
         near.distance = 10.0;
         let mut ahead = Bloon::new(2, BloonTier::Red);
-        ahead.distance = 18.0;
+        ahead.distance = 14.0;
         let mut far_away = Bloon::new(3, BloonTier::Red);
         far_away.distance = 90.0;
         let bloons = vec![near, ahead, far_away];

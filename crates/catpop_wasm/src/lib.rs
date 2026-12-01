@@ -309,9 +309,9 @@ mod tests {
         reset();
         assert_eq!(money(), 650);
         assert!(place(0, 6, 7) != 0);
-        assert!(place(0, 6, 13) != 0);
-        assert_eq!(can_place(0, 3, 10), 0);
-        assert_eq!(floats(route()).len(), 101 * 2);
+        assert!(place(0, 6, 10) != 0);
+        assert_eq!(can_place(0, 3, 8), 0);
+        assert_eq!(floats(route()).len(), 98 * 2);
         assert_eq!(start_round(), 1);
         let mut n = 0;
         while phase() == 1 && n < 60 * 120 {

@@ -6,8 +6,8 @@ func _initialize() -> void:
 	var g := CatGame.new()
 	assert(g.money() == 650)
 	assert(g.place(0, 6, 7) != 0)
-	assert(g.place(0, 6, 13) != 0)
-	assert(not g.can_place(0, 3, 10))
+	assert(g.place(0, 6, 10) != 0)
+	assert(not g.can_place(0, 3, 8))
 	assert(g.start_round())
 	var n := 0
 	while g.phase() == 1 and n < 60 * 120:

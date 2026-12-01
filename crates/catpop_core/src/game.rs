@@ -591,7 +591,7 @@ mod tests {
     fn dart_cats_clear_round_one() {
         let mut g = Game::new();
         assert!(g.place(CatKind::Dart, GridPos::new(6, 7)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(6, 13)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(6, 10)).is_some());
         assert_eq!(g.money, 150);
         run_round(&mut g);
         assert_eq!(g.lives, 100, "no reds should escape");
@@ -602,7 +602,7 @@ mod tests {
     #[test]
     fn cannot_place_on_path_or_overlap_or_broke() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(3, 10)).is_none()); // on path
+        assert!(g.place(CatKind::Dart, GridPos::new(3, 8)).is_none()); // on path
         assert!(g.place(CatKind::Dart, GridPos::new(6, 7)).is_some());
         assert!(g.place(CatKind::Dart, GridPos::new(7, 8)).is_none()); // overlaps
         assert!(g.place(CatKind::Super, GridPos::new(24, 5)).is_none()); // too expensive
@@ -624,9 +624,9 @@ mod tests {
     fn tack_bomb_ice_and_super_all_fire() {
         let mut g = Game::new();
         g.money = 100_000;
-        g.place(CatKind::Tack, GridPos::new(12, 12)).unwrap();
+        g.place(CatKind::Tack, GridPos::new(1, 7)).unwrap();
         g.place(CatKind::Ice, GridPos::new(6, 7)).unwrap();
-        g.place(CatKind::Bomb, GridPos::new(6, 13)).unwrap();
+        g.place(CatKind::Bomb, GridPos::new(6, 10)).unwrap();
         g.place(CatKind::Super, GridPos::new(17, 5)).unwrap();
         let mut kinds = std::collections::HashSet::new();
         for _ in 0..8 {
