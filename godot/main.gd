@@ -48,7 +48,6 @@ var banner := ""
 var banner_t := 0.0
 var cleared := ""                  # "Round 3 cleared  +100", shown on the round card
 var round_t := 0.0                 # 0 = round card in the centre, 1 = up in the left rail
-var note_up := true                # comment line under the map; the first tap anywhere hides it
 var card_up := true                # centre round card; the first tap anywhere sends it to the rail
 var drag_left_button := false      # the drag went off the shop button at some point
 var desktop := not OS.has_feature("mobile")
@@ -98,7 +97,6 @@ func _handle_events() -> void:
 				pass
 			"round_cleared":
 				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
-				note_up = true
 				card_up = true
 				fast = false
 			"attacked":
@@ -198,7 +196,6 @@ func _on_hit(p: Vector2, action: String) -> bool:
 
 
 func _press(p: Vector2) -> void:
-	note_up = false
 	card_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
@@ -222,9 +219,9 @@ func _release(p: Vector2) -> void:
 	if _on_shop(p, drag_from_shop) and not drag_left_button:
 		return
 	# Dropped on a green spot: build. Anywhere else (off the grid, on the
-	# path, the side rails, the cancel button) cancels the build.
+	# path, the side rails) cancels the build.
 	var g := _ghost(p, true)
-	if not _on_hit(p, "cancel_place") and _in_map(p - Vector2(0, LIFT)) and g[1]:
+	if _in_map(p - Vector2(0, LIFT)) and g[1]:
 		game.place(placing, g[0].x, g[0].y)
 	_cancel_place()
 
@@ -309,8 +306,6 @@ func _do(action: String, arg) -> void:
 		"settings":
 			show_settings = true
 			_cancel_place()
-		"cancel_place":
-			_cancel_place()
 		"close_settings":
 			show_settings = false
 		"sound":
@@ -340,7 +335,6 @@ func _reset_ui() -> void:
 	banner_t = 0.0
 	cleared = ""
 	round_t = 0.0
-	note_up = true
 	card_up = true
 	effects.clear()
 	swing.clear()
@@ -615,12 +609,6 @@ func _draw_placing() -> void:
 	# the hint lives in the strip under the map
 	var br := _strip(Color("#0F6E56"))
 	_text(Vector2(br.position.x + 10.0, br.position.y + br.size.y / 2.0 + 4.5), msg, 13, Color("#085041"))
-	# x button to cancel the build (works for mouse and touch)
-	var xc := Vector2(br.end.x - 12, br.get_center().y)
-	draw_circle(xc, 8.0, Color("#F1EFE8"))
-	draw_line(xc + Vector2(-3.5, -3.5), xc + Vector2(3.5, 3.5), Color("#5F5E5A"), 2.0)
-	draw_line(xc + Vector2(3.5, -3.5), xc + Vector2(-3.5, 3.5), Color("#5F5E5A"), 2.0)
-	hits.append([Rect2(xc - Vector2(16, 16), Vector2(32, 32)), "cancel_place", null])
 
 
 func _draw_top() -> void:
@@ -721,9 +709,9 @@ func _draw_round() -> void:
 
 
 func _draw_note() -> void:
-	# The strip under the map shows hints while placing; otherwise the next
-	# round's comment from the sheet, until the first tap.
-	if not note_up or game.phase() != 0 or placing >= 0:
+	# The strip under the map: the round's comment from the sheet by default
+	# (the next round's between rounds); hints replace it while placing.
+	if game.phase() >= 2 or placing >= 0:
 		return
 	var said: String = game.round_comment(game.round())
 	if said == "":

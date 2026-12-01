@@ -36,7 +36,6 @@ let soundOn = true, musicOn = true;
 let banner = "", bannerT = 0;
 let mouse = {x: -1, y: -1}, dragging = false, dragFrom = -1, dragLeft = false;
 let cleared = "", roundT = 0;   // round card: 0 = centre of the map, 1 = up in the left rail
-let noteUp = true;              // comment line under the map; the first tap anywhere hides it
 let cardUp = true;              // centre round card; the first tap anywhere sends it to the rail   // round card: 0 = centre of the map, 1 = up in the left rail
 const desktop = matchMedia("(pointer: fine)").matches;
 const swing = {}, whichArm = {}, mood = {};
@@ -97,7 +96,7 @@ function handleEvents() {
   const ev = floats(G.take_events());
   for (let i = 0; i < ev.length; i += 4) {
     const [t, a, b, c] = [ev[i], ev[i+1], ev[i+2], ev[i+3]];
-    if (t === 2) { cleared = `Round ${a} cleared  +${b}`; noteUp = true; cardUp = true; fast = false; }
+    if (t === 2) { cleared = `Round ${a} cleared  +${b}`; cardUp = true; fast = false; }
     else if (t === 3) {
       const k = b;
       if (k === 0 || k === 3) swing[a] = 1;
@@ -130,7 +129,7 @@ const cellAt = p => [Math.floor((p.x - mapOX) / mapScale / CELL), Math.floor((p.
 const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y <= r[1] + r[3];
 
 function press(p) {
-  noteUp = false; cardUp = false;
+  cardUp = false;
   // Pressing a shop cat starts a drag; everything else acts on press.
   for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings) {
     if (G.money() >= G.cat_cost(h[2]) && G.phase() < 2) { selected = 0; placing = h[2]; dragging = true; dragFrom = h[2]; dragLeft = false; }
@@ -144,9 +143,9 @@ function release(p) {
   // A quick tap on the shop button (finger never left it) keeps the cat picked.
   if (onHit(p, "shop", dragFrom) && !dragLeft) return;
   // Dropped on a green spot: build. Anywhere else (off the grid, the path,
-  // the side rails, the cancel button) cancels the build.
+  // the side rails) cancels the build.
   const g = ghost(p, true);
-  if (!onHit(p, "cancel_place") && inMap({x: p.x, y: p.y - LIFT}) && g.ok) G.place(placing, g.x, g.y);
+  if (inMap({x: p.x, y: p.y - LIFT}) && g.ok) G.place(placing, g.x, g.y);
   cancelPlace();
 }
 function cancelPlace() { placing = -1; dragging = false; dragFrom = -1; }
@@ -184,11 +183,10 @@ function act(a, arg) {
       else if (G.money() >= G.cat_cost(arg) && G.phase() < 2) placing = arg; break;
     case "play": if (G.phase() === 0) { G.start_round(); fast = false; } else if (G.phase() === 1) fast = !fast; break;
     case "settings": showSettings = true; cancelPlace(); break;
-    case "cancel_place": cancelPlace(); break;
     case "close_settings": showSettings = false; break;
     case "sound": soundOn = !soundOn; break;
     case "music": musicOn = !musicOn; break;
-    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; noteUp = true; cardUp = true; break;
+    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; break;
     case "quit": showSettings = false; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
@@ -361,10 +359,6 @@ function drawPlacing(route, cats) {
   // the hint lives in the strip under the map
   const st = strip("#0F6E56");
   txt(msg, st.x + 10, st.y + st.h / 2 + 4.5, 13, "#085041", "left");
-  // x button to cancel the build (mouse and touch)
-  const xx = st.x + st.w - 12, xy = st.y + st.h / 2;
-  ell(xx, xy, 8, 8, "#F1EFE8"); line(xx - 3.5, xy - 3.5, xx + 3.5, xy + 3.5, "#5F5E5A", 2); line(xx + 3.5, xy - 3.5, xx - 3.5, xy + 3.5, "#5F5E5A", 2);
-  hits.push([[xx - 16, xy - 16, 32, 32], "cancel_place"]);
 }
 
 function drawTop() {
@@ -398,15 +392,15 @@ function drawRound() {
   ctx.globalAlpha = 1;
 }
 
-// The strip under the map: hints while placing; otherwise the next round's
-// comment from the sheet, until the first tap.
+// The strip under the map: the round's comment from the sheet by default
+// (the next round's between rounds); hints replace it while placing.
 function strip(border) {
   const y = mapOY + MH * mapScale + 2, w = MW * mapScale, h = H - y - 1;
   box(mapOX, y, w, h, "#fff", border, 1, 6);
   return {x: mapOX, y, w, h};
 }
 function drawNote() {
-  if (!noteUp || G.phase() !== 0 || placing >= 0) return;
+  if (G.phase() >= 2 || placing >= 0) return;
   const said = text(G.round_comment(G.round()));
   if (!said) return;
   const {y: top, w, h} = strip("#D3D1C7");
