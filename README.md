@@ -31,15 +31,13 @@ cargo test
 
 ## Play it (Windows)
 
-1. Install **Rust** from rustup.rs and **Godot 4.6** (standard, not .NET) from godotengine.org.
-2. Build the game library, from this folder:
+1. Put Godot 4.6 at `..\Godot\Godot_v4.6-stable_win64.exe` (next to this folder).
+2. Double-click **Play BTD1--Cats.bat**. The first run takes a few extra seconds.
 
-   ```
-   cargo build --release -p catpop_godot
-   copy target\release\catpop_godot.dll godot\bin\
-   ```
+**Edit in Godot.bat** opens the project in the Godot editor.
 
-3. Open Godot, choose **Import**, pick `godot/project.godot`, then press **Run** (F5).
+The Windows game library (`godot/bin/catpop_godot.dll`) is built by GitHub
+automatically after every code or data change, so `git pull` keeps it current.
 
 Controls: tap a cat in the shop, then tap the map to place it. Tap a placed
 cat to upgrade or sell it. The green button starts a round, and speeds it up
