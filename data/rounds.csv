@@ -94,9 +94,7 @@ round,group,bloon,count,gap_s,delay_s
 35,1,Black,40,0.42,0
 35,2,White,6,0.72,2
 35,3,Black,40,0.42,2
-36,1,Blue,31,0.4,0
-36,2,Violet,33,0.4,2
-36,3,White,43,0.4,2
+36,1,Black/White,92,0.4,0
 37,1,Blue,21,0.39,0
 37,2,Violet,23,0.39,2
 37,3,White,29,0.39,2
