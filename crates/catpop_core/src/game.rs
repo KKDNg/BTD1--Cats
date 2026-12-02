@@ -103,6 +103,7 @@ pub enum Event {
 struct Spawn {
     at: f32,
     tier: BloonTier,
+    regrow: bool,
 }
 
 pub struct Game {
@@ -173,7 +174,7 @@ impl Game {
         for g in &r.groups {
             t += g.delay_s;
             for i in 0..g.count {
-                self.spawns.push(Spawn { at: t + i as f32 * g.gap_s, tier: g.tier_at(i as u32) });
+                self.spawns.push(Spawn { at: t + i as f32 * g.gap_s, tier: g.tier_at(i as u32), regrow: g.regrow });
             }
             t += (g.count.saturating_sub(1)) as f32 * g.gap_s;
         }
@@ -271,7 +272,8 @@ impl Game {
         while self.spawns.last().is_some_and(|s| s.at <= self.round_time) {
             let s = self.spawns.pop().unwrap();
             let id = self.id();
-            self.bloons.push(Bloon::new(id, s.tier));
+            let b = if s.regrow { Bloon::new_regrow(id, s.tier) } else { Bloon::new(id, s.tier) };
+            self.bloons.push(b);
         }
     }
 
@@ -279,6 +281,7 @@ impl Game {
         let map = &self.map;
         let mut escaped = Vec::new();
         for b in &mut self.bloons {
+            b.regrow(DT);
             if b.frozen > 0.0 {
                 b.frozen = (b.frozen - DT).max(0.0);
                 continue;
@@ -421,12 +424,14 @@ impl Game {
         }
     }
 
-    /// Pop one layer off a bloon. Pays $1.
+    /// Pop one layer off a bloon. Pays $1, unless that layer grew back.
     fn pop(&mut self, id: u32) {
         let Some(i) = self.bloons.iter().position(|b| b.id == id) else { return };
         let (x, y) = self.pos(&self.bloons[i]);
         let tier = self.bloons[i].tier;
-        self.money += 1;
+        if self.bloons[i].pop_pays() {
+            self.money += 1;
+        }
         self.events.push(Event::Popped { x, y, tier });
         if self.bloons[i].pop() == crate::bloon::Popped::Destroyed {
             self.bloons.remove(i);

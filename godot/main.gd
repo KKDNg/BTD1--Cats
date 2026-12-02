@@ -522,19 +522,41 @@ func _draw_cats() -> void:
 			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
 
 
-func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool) -> void:
+func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false) -> void:
 	var col: Color = TIER_COLORS[tier]
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 1.05), c + Vector2(-r * 0.3, r * 1.5), c + Vector2(r * 0.3, r * 1.5)]), col)
-	_ellipse(c, Vector2(r * 0.85, r), col, Color("#378ADD") if frozen else Color("#444441"), 2.0 if frozen else 1.0)
-	_ellipse(c + Vector2(-r * 0.3, -r * 0.4), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.6))
+	var line := Color("#378ADD") if frozen else Color("#444441")
+	if regrow:
+		# Regrow bloons are heart-shaped
+		var pts := _heart_points(c, r)
+		draw_colored_polygon(pts, col)
+		pts.append(pts[0])
+		draw_polyline(pts, line, 2.0 if frozen else 1.0, true)
+		_ellipse(c + Vector2(-r * 0.45, -r * 0.45), Vector2(r * 0.16, r * 0.22), Color(1, 1, 1, 0.6))
+	else:
+		_ellipse(c, Vector2(r * 0.85, r), col, line, 2.0 if frozen else 1.0)
+		_ellipse(c + Vector2(-r * 0.3, -r * 0.4), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.6))
 	if frozen:
 		_ellipse(c, Vector2(r * 1.15, r * 1.3), Color(0.71, 0.83, 0.96, 0.45))
+
+
+func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
+	# the classic heart curve, scaled so it fills about the same space as a round bloon
+	var pts := PackedVector2Array()
+	var s := r / 14.0
+	for k in 32:
+		var t := TAU * k / 32.0
+		var x := 16.0 * pow(sin(t), 3)
+		var y := -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))
+		pts.append(c + Vector2(x * s * 0.95, (y - 2.5) * s))
+	return pts
 
 
 func _draw_bloons() -> void:
 	var b: PackedFloat32Array = game.bloons()
 	for i in range(0, b.size(), 4):
-		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), b[i + 3] > 0.5)
+		var flags := int(b[i + 3])      # 1 = frozen, 2 = regrow
+		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0)
 
 
 func _draw_projectiles() -> void:
@@ -642,7 +664,7 @@ func _draw_bar() -> void:
 	var fs := int(minf(20.0, step * 0.5))
 	var y := 128.0 - (14.0 - br)
 	for i in range(0, up.size(), 2):
-		_draw_bloon(Vector2(lx + 18, y), br, up[i], false)
+		_draw_bloon(Vector2(lx + 18, y), br, up[i] % 16, false, up[i] >= 16)   # +16 = regrow
 		_text(Vector2(lx + 42, y + fs * 0.4), "×%d" % up[i + 1], fs, Color("#444441"))
 		y += step
 	# money and lives, stacked (right rail)

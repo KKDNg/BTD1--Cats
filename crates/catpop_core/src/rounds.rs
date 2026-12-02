@@ -11,6 +11,8 @@ pub struct Group {
     /// Usually one tier. Several (written "Black/Yellow" in the sheet) take
     /// turns: Black, Yellow, Black, Yellow, ...
     pub tiers: Vec<BloonTier>,
+    /// Regrow bloons (written "Regrow Green" in the sheet).
+    pub regrow: bool,
     pub count: u32,
     /// Seconds between bloons in this group.
     pub gap_s: f32,
@@ -72,8 +74,13 @@ pub fn all_rounds() -> Vec<Round> {
         let f: Vec<&str> = line.split(',').map(str::trim).collect();
         let bad = || -> ! { panic!("bad row in rounds.csv: {line}") };
         let number: u32 = f[0].parse().unwrap_or_else(|_| bad());
+        let (regrow, names) = match f[2].strip_prefix("Regrow ") {
+            Some(rest) => (true, rest),
+            None => (false, f[2]),
+        };
         let group = Group {
-            tiers: f[2].split('/').map(|s| tier_from_name(s.trim())).collect(),
+            tiers: names.split('/').map(|s| tier_from_name(s.trim())).collect(),
+            regrow,
             count: f[3].parse().unwrap_or_else(|_| bad()),
             gap_s: f[4].parse().unwrap_or_else(|_| bad()),
             delay_s: f[5].parse().unwrap_or_else(|_| bad()),
@@ -118,7 +125,7 @@ mod tests {
     #[test]
     fn mixed_groups_take_turns() {
         use BloonTier::*;
-        let g = Group { tiers: vec![Black, Yellow], count: 5, gap_s: 0.5, delay_s: 0.0 };
+        let g = Group { tiers: vec![Black, Yellow], regrow: false, count: 5, gap_s: 0.5, delay_s: 0.0 };
         let order: Vec<_> = (0..5).map(|i| g.tier_at(i)).collect();
         assert_eq!(order, [Black, Yellow, Black, Yellow, Black]);
         assert_eq!(g.counts(), [(Black, 3), (Yellow, 2)]);

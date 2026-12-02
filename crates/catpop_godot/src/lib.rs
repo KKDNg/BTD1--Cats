@@ -128,8 +128,9 @@ impl CatGame {
     fn upcoming(&self) -> PackedInt32Array {
         let mut out = PackedInt32Array::new();
         if let Some(r) = self.game.upcoming() {
-            for (tier, count) in r.groups.iter().flat_map(|g| g.counts()) {
-                out.push(tier_index(tier) as i32);
+            for (tier, count, regrow) in r.groups.iter().flat_map(|g| g.counts().into_iter().map(|(t, c)| (t, c, g.regrow))) {
+                // tier + 16 marks a Regrow bloon
+                out.push(tier_index(tier) as i32 + if regrow { 16 } else { 0 });
                 out.push(count as i32);
             }
         }
@@ -245,7 +246,8 @@ impl CatGame {
             out.push(x);
             out.push(y);
             out.push(tier_index(b.tier) as f32);
-            out.push(if b.frozen > 0.0 { 1.0 } else { 0.0 });
+            // flags: 1 = frozen, 2 = regrow
+            out.push(f32::from(u8::from(b.frozen > 0.0) + 2 * u8::from(b.is_regrow())));
         }
         out
     }

@@ -131,8 +131,9 @@ pub extern "C" fn upcoming() -> u32 {
             .map(|r| {
                 r.groups
                     .iter()
-                    .flat_map(|gr| gr.counts())
-                    .flat_map(|(t, c)| [tier_index(t), c as f32])
+                    .flat_map(|gr| gr.counts().into_iter().map(move |(t, c)| (t, c, gr.regrow)))
+                    // tier + 16 marks a Regrow bloon
+                    .flat_map(|(t, c, regrow)| [tier_index(t) + if regrow { 16.0 } else { 0.0 }, c as f32])
                     .collect()
             })
             .unwrap_or_default()
@@ -237,7 +238,9 @@ pub extern "C" fn bloons() -> u32 {
         let mut out = Vec::with_capacity(g.bloons.len() * 4);
         for b in &g.bloons {
             let (x, y) = b.position(&g.map);
-            out.extend([x, y, tier_index(b.tier), if b.frozen > 0.0 { 1.0 } else { 0.0 }]);
+            // flags: 1 = frozen, 2 = regrow
+            let flags = f32::from(u8::from(b.frozen > 0.0) + 2 * u8::from(b.is_regrow()));
+            out.extend([x, y, tier_index(b.tier), flags]);
         }
         out
     });

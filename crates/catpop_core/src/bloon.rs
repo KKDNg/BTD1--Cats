@@ -62,6 +62,11 @@ impl BloonTier {
         }
     }
 
+    /// The tier that pops into this one (what a Regrow bloon grows back to).
+    pub fn parent(self) -> Option<BloonTier> {
+        BloonTier::ALL.into_iter().find(|t| t.child() == Some(self))
+    }
+
     /// Total layers: hits needed to fully pop it, money earned, and lives
     /// lost if it escapes.
     pub fn layers(self) -> u32 {
@@ -96,6 +101,9 @@ impl BloonTier {
     }
 }
 
+/// Seconds a Regrow bloon must go unpopped to grow back one layer (BTD6).
+pub const REGROW_S: f32 = 3.0;
+
 /// A bloon on the track.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bloon {
@@ -105,6 +113,13 @@ pub struct Bloon {
     pub distance: f32,
     /// Seconds of freeze left. Frozen bloons don't move.
     pub frozen: f32,
+    /// Regrow bloons (heart-shaped) grow back popped layers, up to this tier.
+    pub regrow_to: Option<BloonTier>,
+    /// Seconds since this Regrow bloon was last popped or grew.
+    pub regrow_t: f32,
+    /// Lowest tier this bloon has been. Layers above it grew back, so
+    /// popping them again pays nothing.
+    pub lowest: BloonTier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +138,41 @@ pub enum Popped {
 
 impl Bloon {
     pub fn new(id: u32, tier: BloonTier) -> Self {
-        Self { id, tier, distance: 0.0, frozen: 0.0 }
+        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier }
+    }
+
+    pub fn new_regrow(id: u32, tier: BloonTier) -> Self {
+        Self { regrow_to: Some(tier), ..Self::new(id, tier) }
+    }
+
+    pub fn is_regrow(&self) -> bool {
+        self.regrow_to.is_some()
+    }
+
+    /// Regrow bloons grow back one layer every REGROW_S seconds without
+    /// being popped, up to the tier they started as. Not while frozen.
+    /// Returns true if it grew this step.
+    pub fn regrow(&mut self, dt: f32) -> bool {
+        let Some(max) = self.regrow_to else { return false };
+        if self.tier >= max || self.frozen > 0.0 {
+            self.regrow_t = 0.0;
+            return false;
+        }
+        self.regrow_t += dt;
+        if self.regrow_t < REGROW_S {
+            return false;
+        }
+        self.regrow_t = 0.0;
+        if let Some(p) = self.tier.parent() {
+            self.tier = p;
+        }
+        true
+    }
+
+    /// Whether popping the current layer earns money: only layers that
+    /// haven't grown back.
+    pub fn pop_pays(&self) -> bool {
+        self.tier <= self.lowest
     }
 
     pub fn advance(&mut self, dt: f32, map: &Map) -> Moved {
@@ -137,9 +186,11 @@ impl Bloon {
 
     /// Pop one layer. Returns what happened; the caller awards $1 per pop.
     pub fn pop(&mut self) -> Popped {
+        self.regrow_t = 0.0;
         match self.tier.child() {
             Some(child) => {
                 self.tier = child;
+                self.lowest = self.lowest.min(child);
                 Popped::BecameChild
             }
             None => Popped::Destroyed,
@@ -219,5 +270,43 @@ mod tests {
         assert_eq!(map.point_at(0.5), (0.5, 9.5)); // entrance centre
         let end = map.route_length() - 0.5;
         assert_eq!(map.point_at(end), (14.5, 0.5)); // exit centre
+    }
+
+    #[test]
+    fn regrow_grows_back_and_pays_once() {
+        use BloonTier::*;
+        let mut b = Bloon::new_regrow(1, Green);
+        // Pop Green -> Yellow: paid.
+        assert!(b.pop_pays());
+        b.pop();
+        assert_eq!(b.tier, Yellow);
+        // Not long enough yet.
+        assert!(!b.regrow(REGROW_S - 0.1));
+        // A pop resets the timer.
+        assert!(b.pop_pays());
+        b.pop();
+        assert_eq!(b.tier, Orange);
+        assert!(!b.regrow(REGROW_S - 0.1));
+        assert!(b.regrow(0.2));
+        assert_eq!(b.tier, Yellow);
+        // That Yellow layer grew back: popping it again pays nothing.
+        assert!(!b.pop_pays());
+        b.pop();
+        assert!(b.pop_pays()); // Orange has never been popped, so it pays
+    }
+
+    #[test]
+    fn regrow_stops_at_start_tier_and_while_frozen() {
+        use BloonTier::*;
+        let mut b = Bloon::new_regrow(1, Yellow);
+        b.pop();
+        b.frozen = 1.0;
+        assert!(!b.regrow(10.0));
+        b.frozen = 0.0;
+        assert!(b.regrow(REGROW_S));
+        assert_eq!(b.tier, Yellow);
+        assert!(!b.regrow(10.0)); // already back to Yellow
+        assert_eq!(BloonTier::Red.parent(), Some(Orange));
+        assert_eq!(BloonTier::White.parent(), None);
     }
 }
