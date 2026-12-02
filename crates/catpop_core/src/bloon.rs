@@ -78,26 +78,21 @@ impl BloonTier {
         self == BloonTier::White
     }
 
-    /// Seconds to travel the whole route, from the design sheet.
-    pub fn crossing_secs(self) -> f32 {
+    /// Speed in grid cells per second, from the Bloons tab of the design
+    /// sheet. A longer map takes longer to cross.
+    pub fn speed(self) -> f32 {
         use BloonTier::*;
         match self {
-            Red => 25.0,
-            Orange => 22.0,
-            Yellow => 19.0,
-            Green => 16.0,
-            Blue => 13.0,
-            Indigo => 10.0,
-            Violet => 7.0,
-            Black => 16.0,
-            White => 16.0,
+            Red => 3.92,
+            Orange => 4.45,
+            Yellow => 5.16,
+            Green => 6.13,
+            Blue => 7.54,
+            Indigo => 9.80,
+            Violet => 14.00,
+            Black => 6.13,
+            White => 6.13,
         }
-    }
-
-    /// Speed in grid cells per second on a given map. Speeds are defined by
-    /// crossing time, so the same tier crosses any map in the same time.
-    pub fn speed_on(self, map: &Map) -> f32 {
-        map.route_length() / self.crossing_secs()
     }
 }
 
@@ -132,7 +127,7 @@ impl Bloon {
     }
 
     pub fn advance(&mut self, dt: f32, map: &Map) -> Moved {
-        self.distance += self.tier.speed_on(map) * dt;
+        self.distance += self.tier.speed() * dt;
         if self.distance >= map.route_length() {
             Moved::Escaped
         } else {
