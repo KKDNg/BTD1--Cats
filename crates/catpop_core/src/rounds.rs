@@ -8,12 +8,31 @@ const COMMENTS_CSV: &str = include_str!("../../../data/comments.csv");
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
-    pub tier: BloonTier,
+    /// Usually one tier. Several (written "Black/Yellow" in the sheet) take
+    /// turns: Black, Yellow, Black, Yellow, ...
+    pub tiers: Vec<BloonTier>,
     pub count: u32,
     /// Seconds between bloons in this group.
     pub gap_s: f32,
     /// Seconds to wait before this group starts.
     pub delay_s: f32,
+}
+
+impl Group {
+    /// The tier of the `i`th bloon in this group (0-based).
+    pub fn tier_at(&self, i: u32) -> BloonTier {
+        self.tiers[i as usize % self.tiers.len()]
+    }
+
+    /// How many of each tier the group sends, in order of first appearance.
+    pub fn counts(&self) -> Vec<(BloonTier, u32)> {
+        let n = self.tiers.len() as u32;
+        self.tiers
+            .iter()
+            .enumerate()
+            .map(|(k, &t)| (t, self.count / n + u32::from((k as u32) < self.count % n)))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,7 +48,11 @@ impl Round {
         self.groups.iter().map(|g| g.count).sum()
     }
     pub fn total_layers(&self) -> u32 {
-        self.groups.iter().map(|g| g.count * g.tier.layers()).sum()
+        self.groups
+            .iter()
+            .flat_map(Group::counts)
+            .map(|(t, c)| c * t.layers())
+            .sum()
     }
 }
 
@@ -50,7 +73,7 @@ pub fn all_rounds() -> Vec<Round> {
         let bad = || -> ! { panic!("bad row in rounds.csv: {line}") };
         let number: u32 = f[0].parse().unwrap_or_else(|_| bad());
         let group = Group {
-            tier: tier_from_name(f[2]),
+            tiers: f[2].split('/').map(|s| tier_from_name(s.trim())).collect(),
             count: f[3].parse().unwrap_or_else(|_| bad()),
             gap_s: f[4].parse().unwrap_or_else(|_| bad()),
             delay_s: f[5].parse().unwrap_or_else(|_| bad()),
@@ -90,5 +113,14 @@ mod tests {
         }
         assert_eq!(rounds[0].total_layers(), 12);
         assert_eq!(rounds[42].total_layers(), 1500); // round 43
+    }
+
+    #[test]
+    fn mixed_groups_take_turns() {
+        use BloonTier::*;
+        let g = Group { tiers: vec![Black, Yellow], count: 5, gap_s: 0.5, delay_s: 0.0 };
+        let order: Vec<_> = (0..5).map(|i| g.tier_at(i)).collect();
+        assert_eq!(order, [Black, Yellow, Black, Yellow, Black]);
+        assert_eq!(g.counts(), [(Black, 3), (Yellow, 2)]);
     }
 }

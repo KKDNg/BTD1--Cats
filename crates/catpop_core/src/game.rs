@@ -173,7 +173,7 @@ impl Game {
         for g in &r.groups {
             t += g.delay_s;
             for i in 0..g.count {
-                self.spawns.push(Spawn { at: t + i as f32 * g.gap_s, tier: g.tier });
+                self.spawns.push(Spawn { at: t + i as f32 * g.gap_s, tier: g.tier_at(i as u32) });
             }
             t += (g.count.saturating_sub(1)) as f32 * g.gap_s;
         }

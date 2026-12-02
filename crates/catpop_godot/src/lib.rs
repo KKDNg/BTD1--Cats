@@ -128,9 +128,9 @@ impl CatGame {
     fn upcoming(&self) -> PackedInt32Array {
         let mut out = PackedInt32Array::new();
         if let Some(r) = self.game.upcoming() {
-            for g in &r.groups {
-                out.push(tier_index(g.tier) as i32);
-                out.push(g.count as i32);
+            for (tier, count) in r.groups.iter().flat_map(|g| g.counts()) {
+                out.push(tier_index(tier) as i32);
+                out.push(count as i32);
             }
         }
         out

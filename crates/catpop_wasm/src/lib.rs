@@ -128,7 +128,13 @@ pub extern "C" fn phase() -> i32 {
 pub extern "C" fn upcoming() -> u32 {
     let v = with(|g| {
         g.upcoming()
-            .map(|r| r.groups.iter().flat_map(|gr| [tier_index(gr.tier), gr.count as f32]).collect())
+            .map(|r| {
+                r.groups
+                    .iter()
+                    .flat_map(|gr| gr.counts())
+                    .flat_map(|(t, c)| [tier_index(t), c as f32])
+                    .collect()
+            })
             .unwrap_or_default()
     });
     put_floats(v)
