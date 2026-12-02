@@ -635,11 +635,16 @@ func _draw_bar() -> void:
 	var lx := SAFE
 	_text(Vector2(lx, 96), "Upcoming:", 16, Color("#5F5E5A"))
 	var up: PackedInt32Array = game.upcoming()
-	var y := 128.0
+	# rounds with many groups (the rainbow round has 7) squeeze to fit
+	var n := maxi(1, up.size() / 2)
+	var step := minf(54.0, (H - 128.0 - 6.0) / n)
+	var br := minf(14.0, step * 0.36)
+	var fs := int(minf(20.0, step * 0.5))
+	var y := 128.0 - (14.0 - br)
 	for i in range(0, up.size(), 2):
-		_draw_bloon(Vector2(lx + 18, y), 14.0, up[i], false)
-		_text(Vector2(lx + 42, y + 8), "×%d" % up[i + 1], 20, Color("#444441"))
-		y += 54
+		_draw_bloon(Vector2(lx + 18, y), br, up[i], false)
+		_text(Vector2(lx + 42, y + fs * 0.4), "×%d" % up[i + 1], fs, Color("#444441"))
+		y += step
 	# money and lives, stacked (right rail)
 	var rx := W - RAIL_R + 8.0
 	draw_circle(Vector2(rx + 12, 22), 10.0, Color("#FAC775"))
@@ -717,7 +722,14 @@ func _draw_note() -> void:
 	if said == "":
 		return
 	var r := _strip(Color("#D3D1C7"))
-	_text(Vector2(r.position.x + 10.0, r.position.y + r.size.y / 2.0 + 4.5), "“%s”" % said, 13, INK, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0)
+	var line := "“%s”" % said
+	# long comments shrink a little to stay on one line
+	var room := r.size.x - 20.0
+	var size := 13
+	var wdt := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if wdt > room:
+		size = maxi(10, int(floor(13.0 * room / wdt)))
+	_text(Vector2(r.position.x + 10.0, r.position.y + r.size.y / 2.0 + 4.5), line, size, INK, HORIZONTAL_ALIGNMENT_LEFT, room)
 
 
 func _strip(border: Color) -> Rect2:
