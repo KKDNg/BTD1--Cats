@@ -119,7 +119,8 @@ mod tests {
             assert!(!r.groups.is_empty());
         }
         assert_eq!(rounds[0].total_layers(), 12);
-        assert_eq!(rounds[42].total_layers(), 1500); // round 43
+        assert_eq!(rounds[34].total_layers(), 630); // round 35, the parade
+        assert_eq!(rounds[49].total_layers(), 1305); // round 50, all Regrow
     }
 
     #[test]
