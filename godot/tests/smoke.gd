@@ -5,9 +5,9 @@ extends SceneTree
 func _initialize() -> void:
 	var g := CatGame.new()
 	assert(g.money() == 650)
-	assert(g.place(0, 6, 7) != 0)
-	assert(g.place(0, 6, 10) != 0)
-	assert(not g.can_place(0, 3, 8))
+	assert(g.place(0, 2, 5) != 0)
+	assert(g.place(0, 2, 12) != 0)
+	assert(not g.can_place(0, 1, 8))
 	assert(g.start_round())
 	var n := 0
 	while g.phase() == 1 and n < 60 * 120:
@@ -15,6 +15,6 @@ func _initialize() -> void:
 		n += 1
 	var ev := g.take_events()
 	print("round done after ", n, " steps; money=", g.money(), " lives=", g.lives(), " round=", g.round(), " events=", ev.size())
-	var ok := g.phase() == 0 and g.lives() == 100 and g.money() == 262 and g.round() == 2
+	var ok := g.phase() == 0 and g.lives() == 2323 and g.money() == 262 and g.round() == 2
 	print("SMOKE ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)

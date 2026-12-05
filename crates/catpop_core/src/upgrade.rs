@@ -217,11 +217,13 @@ mod tests {
     const BOTH: Bought = Bought { slot1: true, slot2: true };
 
     #[test]
-    fn every_upgradable_cat_has_two_slots() {
+    fn every_upgradable_cat_has_its_slots() {
         let ups = all_upgrades();
         for kind in CatKind::ALL {
             if kind.stats().upgradable {
-                for slot in [1, 2] {
+                // the Super Cat has one upgrade (Super Goose), the rest two
+                let slots: &[u8] = if kind == CatKind::Super { &[1] } else { &[1, 2] };
+                for &slot in slots {
                     assert!(ups.iter().any(|u| u.kind == kind && u.slot == slot), "{kind:?} slot {slot}");
                 }
             }

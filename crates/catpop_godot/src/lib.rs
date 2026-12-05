@@ -170,6 +170,13 @@ impl CatGame {
             .map_or(0, |id| id as i64)
     }
 
+    /// Testing only: jump to a round with some money (used by tests/screens.gd).
+    #[func]
+    fn debug_jump(&mut self, round: i64, money: i64) {
+        self.game.round = round.clamp(1, self.game.rounds.len() as i64) as u32;
+        self.game.money = money.max(0) as u32;
+    }
+
     /// Id of the cat covering cell (x, y), or 0.
     #[func]
     fn cat_at(&self, x: i64, y: i64) -> i64 {

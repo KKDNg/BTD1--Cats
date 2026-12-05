@@ -111,14 +111,19 @@ impl BloonTier {
         self.hits() + self.children().iter().map(|c| c.layers()).sum::<u32>()
     }
 
+    /// Money for popping it and everything inside: $1 per layer, and a
+    /// Ceramic shell or Fish Blimp pays $1 however many hits it takes.
+    pub fn cash(self) -> u32 {
+        1 + self.children().iter().map(|c| c.cash()).sum::<u32>()
+    }
+
     /// Lives lost if it reaches the exit. Small bloons cost their layers;
-    /// big ones are capped so one leak isn't fatal, except the Fish Blimp,
-    /// which ends the game.
+    /// big ones are capped (numbers from the sheet's Bloons tab).
     pub fn lives_cost(self) -> u32 {
         match self {
             BloonTier::Rainbow => 10,
-            BloonTier::Ceramic => 25,
-            BloonTier::FishBlimp => u32::MAX,
+            BloonTier::Ceramic => 50,
+            BloonTier::FishBlimp => 500,
             t => t.layers(),
         }
     }
@@ -138,18 +143,18 @@ impl BloonTier {
     pub fn speed(self) -> f32 {
         use BloonTier::*;
         match self {
-            Red => 3.0,
-            Orange => 4.0,
+            Red => 4.0,
+            Orange => 4.5,
             Yellow => 5.0,
-            Green => 6.0,
-            Blue => 7.0,
-            Indigo => 8.0,
-            Violet => 9.0,
-            Black => 6.0,
-            White => 6.0,
-            Rainbow => 6.0,
-            Ceramic => 7.0,
-            FishBlimp => 2.0,
+            Green => 5.5,
+            Blue => 6.0,
+            Indigo => 6.5,
+            Violet => 7.0,
+            Black => 7.5,
+            White => 7.5,
+            Rainbow => 8.0,
+            Ceramic => 6.0,
+            FishBlimp => 4.0,
         }
     }
 }
@@ -344,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn red_crosses_in_about_33_seconds() {
+    fn red_crosses_at_4_cells_per_second() {
         let map = Map::from_ascii(TRACK_1).unwrap();
         let mut b = Bloon::new(0, BloonTier::Red);
         let dt = 1.0 / 60.0;
@@ -353,15 +358,15 @@ mod tests {
             ticks += 1;
         }
         let secs = (ticks + 1) as f32 * dt;
-        assert!((secs - 98.0 / 3.0).abs() < 0.05, "took {secs}s");
+        assert!((secs - 163.0 / 4.0).abs() < 0.05, "took {secs}s");
     }
 
     #[test]
     fn position_follows_route() {
         let map = Map::from_ascii(TRACK_1).unwrap();
-        assert_eq!(map.point_at(0.5), (0.5, 9.5)); // entrance centre
+        assert_eq!(map.point_at(0.5), (5.5, 0.5)); // entrance centre
         let end = map.route_length() - 0.5;
-        assert_eq!(map.point_at(end), (14.5, 0.5)); // exit centre
+        assert_eq!(map.point_at(end), (31.5, 4.5)); // exit centre
     }
 
     #[test]
@@ -419,9 +424,10 @@ mod tests {
     fn big_bloons_cost_capped_lives() {
         use BloonTier::*;
         assert_eq!(Violet.lives_cost(), 7);
+        assert_eq!((Rainbow.cash(), Ceramic.cash(), FishBlimp.cash()), (29, 59, 237));
         assert_eq!(Rainbow.lives_cost(), 10);
-        assert_eq!(Ceramic.lives_cost(), 25);
-        assert_eq!(FishBlimp.lives_cost(), u32::MAX);
+        assert_eq!(Ceramic.lives_cost(), 50);
+        assert_eq!(FishBlimp.lives_cost(), 500);
         assert!(FishBlimp.immune_to_freeze());
     }
 }

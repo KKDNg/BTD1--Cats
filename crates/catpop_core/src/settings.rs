@@ -12,7 +12,7 @@ pub struct Settings {
 
 pub const SETTINGS: Settings = Settings {
     starting_money: 650,
-    starting_lives: 100,
+    starting_lives: 2323,
     round_bonus_first: 100,
     round_bonus_drop: 1,
     sell_rate: 0.8,
@@ -34,7 +34,7 @@ mod tests {
     #[test]
     fn round_bonus_follows_btd1() {
         assert_eq!(SETTINGS.starting_money, 650);
-        assert_eq!(SETTINGS.starting_lives, 100);
+        assert_eq!(SETTINGS.starting_lives, 2323);
         assert_eq!(SETTINGS.round_bonus(1), 100);
         assert_eq!(SETTINGS.round_bonus(2), 99);
         assert_eq!(SETTINGS.round_bonus(50), 51);

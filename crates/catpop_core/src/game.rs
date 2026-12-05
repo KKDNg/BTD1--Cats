@@ -431,11 +431,15 @@ impl Game {
         let Some(i) = self.bloons.iter().position(|b| b.id == id) else { return };
         let (x, y) = self.pos(&self.bloons[i]);
         let tier = self.bloons[i].tier;
-        if self.bloons[i].pop_pays() {
+        let pays = self.bloons[i].pop_pays();
+        self.events.push(Event::Popped { x, y, tier });
+        let popped = self.bloons[i].pop();
+        // $1 per layer. A Ceramic's shell or a Fish Blimp pays its $1 only
+        // when it finally breaks, not for each hit.
+        if pays && !matches!(popped, crate::bloon::Popped::Damaged) {
             self.money += 1;
         }
-        self.events.push(Event::Popped { x, y, tier });
-        match self.bloons[i].pop() {
+        match popped {
             crate::bloon::Popped::Destroyed => {
                 self.bloons.remove(i);
             }
@@ -600,7 +604,7 @@ mod tests {
     fn empty_board_loses_lives() {
         let mut g = Game::new();
         run_round(&mut g);
-        assert_eq!(g.lives, 100 - 12); // 12 reds escape
+        assert_eq!(g.lives, 2323 - 12); // 12 reds escape
         assert_eq!(g.round, 2);
         assert_eq!(g.money, 650 + 100); // round bonus only
     }
@@ -608,11 +612,11 @@ mod tests {
     #[test]
     fn dart_cats_clear_round_one() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(6, 7)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(6, 10)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 5)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 12)).is_some());
         assert_eq!(g.money, 150);
         run_round(&mut g);
-        assert_eq!(g.lives, 100, "no reds should escape");
+        assert_eq!(g.lives, 2323, "no reds should escape");
         // 150 left + 12 pops + 100 bonus
         assert_eq!(g.money, 150 + 12 + 100);
     }
@@ -620,16 +624,16 @@ mod tests {
     #[test]
     fn cannot_place_on_path_or_overlap_or_broke() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(3, 8)).is_none()); // on path
-        assert!(g.place(CatKind::Dart, GridPos::new(6, 7)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(7, 8)).is_none()); // overlaps
-        assert!(g.place(CatKind::Super, GridPos::new(24, 5)).is_none()); // too expensive
+        assert!(g.place(CatKind::Dart, GridPos::new(1, 8)).is_none()); // on path
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 5)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(3, 6)).is_none()); // overlaps
+        assert!(g.place(CatKind::Super, GridPos::new(24, 20)).is_none()); // too expensive
     }
 
     #[test]
     fn upgrade_and_sell() {
         let mut g = Game::new();
-        let id = g.place(CatKind::Dart, GridPos::new(6, 7)).unwrap();
+        let id = g.place(CatKind::Dart, GridPos::new(2, 5)).unwrap();
         assert_eq!(g.upgrade(id, 1), Ok(()));
         assert_eq!(g.money, 650 - 250 - 250);
         assert_eq!(g.sell_value(id), 400);
@@ -642,10 +646,10 @@ mod tests {
     fn tack_bomb_ice_and_super_all_fire() {
         let mut g = Game::new();
         g.money = 100_000;
-        g.place(CatKind::Tack, GridPos::new(1, 7)).unwrap();
-        g.place(CatKind::Ice, GridPos::new(6, 7)).unwrap();
-        g.place(CatKind::Bomb, GridPos::new(6, 10)).unwrap();
-        g.place(CatKind::Super, GridPos::new(17, 5)).unwrap();
+        g.place(CatKind::Tack, GridPos::new(2, 5)).unwrap();
+        g.place(CatKind::Ice, GridPos::new(5, 6)).unwrap();
+        g.place(CatKind::Bomb, GridPos::new(2, 12)).unwrap();
+        g.place(CatKind::Super, GridPos::new(27, 6)).unwrap();
         let mut kinds = std::collections::HashSet::new();
         for _ in 0..8 {
             if g.phase != Phase::Idle {
@@ -664,6 +668,6 @@ mod tests {
         for k in ["Tack", "Ice", "Bomb", "Super"] {
             assert!(kinds.contains(k), "{k} never attacked: {kinds:?}");
         }
-        assert_eq!(g.lives, 100);
+        assert_eq!(g.lives, 2323);
     }
 }

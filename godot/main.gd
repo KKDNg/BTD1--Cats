@@ -29,6 +29,11 @@ const TIER_NAMES := ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Viol
 const RAINBOW_TIER := 9
 const CERAMIC_TIER := 10
 const FISH_TIER := 11
+const GOOSE_WHITE := Color("#FAFAF7")
+const GOOSE_EDGE := Color("#8A8880")
+const GOOSE_BEAK := Color("#EF9F27")
+const CERAMIC_HITS := 10   # must match BloonTier::hits() in bloon.rs
+const FISH_HITS := 200
 const INK := Color("#2C2C2A")
 const PAPER := Color("#F1EFE8")
 const GREEN := Color("#1D9E75")
@@ -112,6 +117,8 @@ func _handle_events() -> void:
 					4:
 						swing[id] = 1.0
 						which_arm[id] = 1 - which_arm.get(id, 0)
+						if randf() < 0.004:   # now and then (it attacks 20 times a second)
+							mood[id] = ["honk", 0.7]
 					1:
 						mood[id] = ["scared", 0.45]
 					2:
@@ -482,10 +489,12 @@ func _star(c: Vector2, r: float, col: Color, rot := 0.0) -> void:
 	draw_colored_polygon(pts, col)
 
 
-func _draw_arm(shoulder: Vector2, angle: float, s: float, k: int, item: String) -> void:
+func _draw_arm(shoulder: Vector2, angle: float, s: float, k: int, item: String, goose := false) -> void:
+	var fur: Color = GOOSE_WHITE if goose else FUR[k]
+	var dark: Color = GOOSE_EDGE if goose else DARK[k]
 	var paw := shoulder + Vector2(cos(angle), sin(angle)) * 11.0 * s
-	draw_line(shoulder, paw, DARK[k], 5.5 * s)
-	draw_line(shoulder, paw, FUR[k], 4.0 * s)
+	draw_line(shoulder, paw, dark, (7.0 if goose else 5.5) * s)
+	draw_line(shoulder, paw, fur, (5.5 if goose else 4.0) * s)
 	var dir := Vector2(cos(angle), sin(angle))
 	if item == "dart":
 		var tip := paw + dir * 8.0 * s
@@ -495,7 +504,25 @@ func _draw_arm(shoulder: Vector2, angle: float, s: float, k: int, item: String) 
 		draw_circle(paw + dir * 4.0 * s, 4.0 * s, INK)
 	elif item == "star":
 		_star(paw + dir * 4.0 * s, 3.0 * s, Color("#FAC775"))
-	draw_circle(paw, 2.8 * s, FUR[k])
+	draw_circle(paw, 2.8 * s, fur)
+
+
+func _draw_goose(c: Vector2, s: float, aim: float) -> void:
+	# The upgraded Super Cat: a goose in a cape. Faces the side it is aiming at.
+	var f := -1.0 if cos(aim) < 0.0 else 1.0
+	var P := func(x: float, y: float) -> Vector2: return c + Vector2(x * f, y) * s
+	draw_colored_polygon(PackedVector2Array([P.call(-12, 0), P.call(10, 0), P.call(15, 22), P.call(-15, 22)]), Color("#E24B4A"))
+	for fx in [-5.0, 4.0]:
+		draw_colored_polygon(PackedVector2Array([P.call(fx - 3, 22), P.call(fx + 4, 22), P.call(fx, 18)]), GOOSE_BEAK)
+	draw_colored_polygon(PackedVector2Array([P.call(-14, 7), P.call(-21, 2), P.call(-13, 14)]), GOOSE_WHITE)
+	draw_line(P.call(4, 7), P.call(6, -10), GOOSE_EDGE, 8.5 * s)
+	_ellipse(P.call(7, -12), Vector2(6.8, 6.3) * s, GOOSE_EDGE)
+	draw_line(P.call(4, 7), P.call(6, -10), GOOSE_WHITE, 6.5 * s)
+	_ellipse(P.call(7, -12), Vector2(6, 5.5) * s, GOOSE_WHITE)
+	_ellipse(P.call(-2, 12), Vector2(14, 9) * s, GOOSE_WHITE, GOOSE_EDGE, 1.2)
+	draw_colored_polygon(PackedVector2Array([P.call(12, -14), P.call(20, -11.5), P.call(12, -9)]), GOOSE_BEAK)
+	draw_circle(P.call(9, -14), 1.4 * s, INK)
+	_star(P.call(-2, 12), 3.5 * s, Color("#FAC775"))
 
 
 func _draw_cats() -> void:
@@ -514,22 +541,28 @@ func _draw_cats() -> void:
 		var m := ""
 		if mood.has(id):
 			m = mood[id][0]
-		_draw_cat_face(centre, s, k, m)
+		var goose := k == 4 and cats[i + 5] > 0.5   # Super Cat with its upgrade
+		if goose:
+			_draw_goose(centre, s, aim)
+		else:
+			_draw_cat_face(centre, s, k, m)
 		var sw: float = swing.get(id, 0.0)
 		if k == 0 or k == 3:
 			var item := "" if sw > 0.4 else ("dart" if k == 0 else "bomb")
 			_draw_arm(centre + Vector2(7, 6) * s, aim - sw * 1.3, s, k, item)
 		elif k == 4:
 			var a: int = which_arm.get(id, 0)
-			_draw_arm(centre + Vector2(-7, 6) * s, aim - (sw * 1.1 if a == 0 else 0.0), s, k, "" if (a == 0 and sw > 0.4) else "star")
-			_draw_arm(centre + Vector2(7, 6) * s, aim - (sw * 1.1 if a == 1 else 0.0), s, k, "" if (a == 1 and sw > 0.4) else "star")
+			_draw_arm(centre + Vector2(-7, 6) * s, aim - (sw * 1.1 if a == 0 else 0.0), s, k, "" if (a == 0 and sw > 0.4) else "star", goose)
+			_draw_arm(centre + Vector2(7, 6) * s, aim - (sw * 1.1 if a == 1 else 0.0), s, k, "" if (a == 1 and sw > 0.4) else "star", goose)
+			if goose and m == "honk":
+				_text(centre + Vector2(-20, -22) * s, "HONK!", int(11 * s * 1.4), INK)
 		elif k == 2 and m == "sneeze":
 			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
 
 
-func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false, hp := 1.0, heading := 0.0) -> void:
+func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false, hp := 1.0, heading := 0.0, show_hits := false) -> void:
 	if tier == FISH_TIER:
-		_draw_fish(c, r * 2.4, heading, hp)
+		_draw_fish(c, r * 2.4, heading, hp, show_hits)
 		return
 	var col: Color = TIER_COLORS[tier]
 	var line := Color("#378ADD") if frozen else Color("#444441")
@@ -562,6 +595,17 @@ func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false,
 		_ellipse(c + Vector2(-r * 0.3, -r * 0.4), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.6))
 	if frozen:
 		_ellipse(c, Vector2(r * 1.15, r * 1.3), Color(0.71, 0.83, 0.96, 0.45))
+	if tier == CERAMIC_TIER and show_hits:
+		_hits_text(c, roundi(hp * CERAMIC_HITS), r * 1.05)
+
+
+func _hits_text(c: Vector2, n: int, h: float) -> void:
+	# a white number with a dark outline, centred on c (h = text height in px)
+	var size := maxi(8, int(h))
+	var w := 60.0
+	var base := c + Vector2(-w / 2.0, size * 0.36)
+	draw_string_outline(font, base, str(n), HORIZONTAL_ALIGNMENT_CENTER, w, size, 3, INK)
+	draw_string(font, base, str(n), HORIZONTAL_ALIGNMENT_CENTER, w, size, Color.WHITE)
 
 
 func _oval_points(c: Vector2, r: Vector2) -> PackedVector2Array:
@@ -572,7 +616,7 @@ func _oval_points(c: Vector2, r: Vector2) -> PackedVector2Array:
 	return pts
 
 
-func _draw_fish(c: Vector2, l: float, heading: float, hp: float) -> void:
+func _draw_fish(c: Vector2, l: float, heading: float, hp: float, show_hits := false) -> void:
 	# The Fish Blimp: a big fish that faces the way it swims (never upside down).
 	var flip := -1.0 if cos(heading) < 0.0 else 1.0
 	draw_set_transform(c, heading, Vector2(1, flip))
@@ -587,10 +631,15 @@ func _draw_fish(c: Vector2, l: float, heading: float, hp: float) -> void:
 	_ellipse(Vector2(l * 0.66, -l * 0.15), Vector2(l * 0.07, l * 0.07), INK)
 	draw_line(Vector2(l * 0.85, l * 0.12), Vector2(l * 0.97, l * 0.08), edge, 1.5)  # mouth
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if hp < 1.0:
-		var bar := Rect2(c + Vector2(-l, -l * 1.05), Vector2(l * 2.0, 4.0))
-		draw_rect(bar, Color(0, 0, 0, 0.35))
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, 4.0)), Color("#E24B4A"))
+	if not show_hits:
+		return
+	# health bar with the hits left written on it
+	var bh := maxf(9.0, l * 0.32)
+	var bar := Rect2(c + Vector2(-l, -l * 0.95 - bh), Vector2(l * 2.0, bh))
+	draw_rect(bar, Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, bh)), Color("#E24B4A"))
+	draw_rect(bar, Color(0, 0, 0, 0.7), false, 1.0)
+	_hits_text(bar.get_center(), roundi(hp * FISH_HITS), bh * 0.95)
 
 
 func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
@@ -609,7 +658,7 @@ func _draw_bloons() -> void:
 	var b: PackedFloat32Array = game.bloons()
 	for i in range(0, b.size(), 6):  # x, y, tier, flags, hp, heading
 		var flags := int(b[i + 3])      # 1 = frozen, 2 = regrow
-		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0, b[i + 4], b[i + 5])
+		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0, b[i + 4], b[i + 5], true)
 
 
 func _draw_projectiles() -> void:
@@ -786,7 +835,7 @@ func _draw_round() -> void:
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var a := 1.0
 	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(13.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
-	_text(pos + Vector2(0, 38.0 * s), "%d / %d" % [game.round(), game.total_rounds()], int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	_text(pos + Vector2(0, 38.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 
 
 func _draw_note() -> void:
@@ -823,11 +872,37 @@ func _heart(c: Vector2, r: float) -> void:
 
 
 func _cog(c: Vector2, r: float) -> void:
-	for i in 8:
-		var a := TAU * i / 8.0
-		draw_line(c + Vector2(cos(a), sin(a)) * r * 0.7, c + Vector2(cos(a), sin(a)) * r * 1.15, Color("#444441"), 4.0)
-	draw_arc(c, r * 0.8, 0, TAU, 24, Color("#444441"), 2.4)
-	draw_arc(c, r * 0.32, 0, TAU, 16, Color("#444441"), 2.0)
+	# Classic settings icon: a big cog, a small cog and a spanner across them.
+	var u := r / 11.0
+	var ink := Color("#444441")
+	_gear(c + Vector2(-4, -4) * u, 7.5 * u, 8, ink)
+	_gear(c + Vector2(6, 6) * u, 4.6 * u, 6, ink)
+	# spanner from bottom-left to top-right, with a white edge so it stands out
+	var a := c + Vector2(-10, 10) * u
+	var b := c + Vector2(6.5, -6.5) * u
+	var d := (b - a).normalized()
+	for pass_i in 2:
+		var col := Color.WHITE if pass_i == 0 else ink
+		var grow := 1.6 * u if pass_i == 0 else 0.0
+		draw_line(a, b - d * 2.0 * u, col, 3.4 * u + grow * 2.0)
+		draw_circle(a, 1.7 * u + grow, col)
+		draw_circle(b, 4.4 * u + grow, col)
+	# the open jaw at the spanner's head
+	var n := Vector2(-d.y, d.x)
+	var tip := b + d * 5.0 * u
+	draw_colored_polygon(PackedVector2Array([b + n * 1.6 * u, tip + n * 1.6 * u, tip - n * 1.6 * u, b - n * 1.6 * u]), Color.WHITE)
+
+
+func _gear(c: Vector2, r: float, teeth: int, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for t in teeth:
+		var a0 := TAU * t / teeth
+		var step := TAU / teeth
+		for p in [[0.0, 0.78], [0.12, 1.0], [0.38, 1.0], [0.5, 0.78]]:
+			var ang: float = a0 + step * p[0]
+			pts.append(c + Vector2(cos(ang), sin(ang)) * r * p[1])
+	draw_colored_polygon(pts, col)
+	draw_circle(c, r * 0.36, Color.WHITE)
 
 
 func _fmt(n: int) -> String:
