@@ -1,75 +1,105 @@
 # Synced from the "Rounds" tab of the BTD1 Reference sheet.
+# Bloon counts tuned by the balance bot (crates/catpop_bot) against BTD5 round difficulty.
 # One row per group of bloons. gap_s = time between bloons, delay_s = pause before the group.
 # "Black/Yellow" = the group takes turns; "Regrow Green" = heart-shaped Regrow bloons.
 round,group,bloon,count,gap_s,delay_s
 1,1,Red,12,1,0
-2,1,Red,25,0.59,0
-3,1,Orange,16,0.98,0
-4,1,Orange,29,0.58,0
-5,1,Orange/Red,42,0.58,0
-6,1,Orange/Red,70,0.28,0
-7,1,Yellow,36,0.94,0
-8,1,Yellow,56,0.56,0
-9,1,Yellow/Orange/Red,81,0.55,0
-10,1,Yellow/Orange/Red,60,0.27,0
-11,1,Green,20,0.9,0
-12,1,Green,39,0.53,0
-13,1,Green/Yellow/Orange/Red,72,0.53,0
-14,1,Green/Yellow/Orange/Red,96,0.26,0
-15,1,Blue,38,0.86,0
-16,1,Blue,68,0.51,0
-17,1,Blue/Green/Yellow/Orange/Red,120,0.5,0
-18,1,Blue/Green/Yellow/Orange/Red,120,0.25,0
-19,1,Indigo,34,0.82,0
-20,1,Indigo,53,0.48,0
-21,1,Indigo/Blue/Green/Yellow/Orange/Red,84,0.48,0
-22,1,Indigo/Blue/Green/Yellow/Orange/Red,108,0.24,0
-23,1,Violet,35,0.78,0
-24,1,Violet,55,0.46,0
-25,1,Violet/Indigo/Blue/Green/Yellow/Orange/Red,98,0.45,0
-26,1,Violet/Indigo/Blue/Green/Yellow/Orange/Red,91,0.22,0
-27,1,Black,30,0.73,0
-28,1,Black,51,0.43,0
-29,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,136,0.43,0
-30,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,160,0.21,0
-31,1,White,46,0.69,0
-32,1,White,52,0.41,0
-33,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.4,0
-34,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,135,0.2,0
-35,1,White,14,0.2,0
-35,2,Black,14,0.2,0
-35,3,Violet,14,0.2,0
-35,4,Indigo,14,0.2,0
-35,5,Blue,14,0.2,0
-35,6,Green,14,0.2,0
-35,7,Yellow,14,0.2,0
-35,8,Orange,14,0.2,0
-35,9,Red,14,0.2,0
-36,1,Yellow,94,0.19,0
-36,2,Orange,37,0.19,0
-36,3,Yellow,94,0.19,0
-36,4,Violet,4,0.62,1
-37,1,Red,26,0.25,0
-37,2,Orange,26,0.25,0
-37,3,Yellow,26,0.25,0
-37,4,Green,26,0.25,0
-37,5,Blue,26,0.25,0
-37,6,Indigo,26,0.25,0
-37,7,Violet,26,0.25,0
-38,1,Black/Yellow,138,0.33,0
-39,1,Black/White,96,0.38,0
-40,1,Black,38,0.35,0
-40,2,Violet,57,0.2,0
-41,1,Regrow Blue,80,0.59,0
-42,1,Regrow Blue,139,0.35,0
-43,1,Regrow Blue,83,0.34,0
-43,2,Green/Yellow/Orange/Red,220,0.17,2
-44,1,Regrow Violet,104,0.56,0
-45,1,Regrow Violet,124,0.33,0
-46,1,Regrow Violet,66,0.32,0
-46,2,Indigo/Blue/Green/Yellow/Orange/Red,174,0.16,2
-47,1,Regrow White,97,0.53,0
-48,1,Regrow White,133,0.31,0
-49,1,Regrow White,73,0.31,0
-49,2,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,192,0.15,2
-50,1,Regrow White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,261,0.15,0
+2,1,Red,30,0.6,0
+3,1,Orange,20,0.98,0
+4,1,Orange,24,0.58,0
+5,1,Orange/Red,38,0.58,0
+6,1,Orange/Red,44,0.29,0
+7,1,Yellow,26,0.95,0
+8,1,Yellow,20,0.57,0
+9,1,Yellow/Orange/Red,66,0.56,0
+10,1,Yellow/Orange/Red,63,0.28,0
+11,1,Green,30,0.92,0
+12,1,Green,28,0.55,0
+13,1,Green/Yellow/Orange/Red,56,0.54,0
+14,1,Green/Yellow/Orange/Red,56,0.27,0
+15,1,Blue,23,0.89,0
+16,1,Blue,16,0.53,0
+17,1,Blue/Green/Yellow/Orange/Red,45,0.52,0
+18,1,Blue/Green/Yellow/Orange/Red,40,0.26,0
+19,1,Indigo,23,0.85,0
+20,1,Indigo,13,0.51,0
+21,1,Indigo/Blue/Green/Yellow/Orange/Red,24,0.5,0
+22,1,Indigo/Blue/Green/Yellow/Orange/Red,24,0.25,0
+23,1,Violet,9,0.82,0
+24,1,Violet,11,0.49,0
+25,1,Violet/Indigo/Blue/Green/Yellow/Orange/Red,28,0.48,0
+26,1,Violet/Indigo/Blue/Green/Yellow/Orange/Red,70,0.24,0
+27,1,Black,35,0.79,0
+28,1,Black,33,0.47,0
+29,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,32,0.46,0
+30,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,48,0.23,0
+31,1,White,45,0.75,0
+32,1,White,40,0.45,0
+33,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.44,0
+34,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.22,0
+35,1,Rainbow,20,0.72,0
+36,1,Rainbow,15,0.43,0
+37,1,Rainbow/White/Black/Violet,68,0.42,0
+38,1,Rainbow/White/Black/Violet/Indigo/Blue,78,0.21,0
+39,1,Black/Yellow,242,0.19,0
+40,1,Regrow Green,409,0.11,0
+41,1,Regrow Blue,233,0.19,0
+42,1,Regrow Violet/Indigo/Blue/Green,232,0.19,0
+43,1,Regrow Rainbow/White/Black/Violet,68,0.2,0
+44,1,Blue/Indigo,90,0.18,0
+44,2,White,55,0.18,4
+44,3,Blue/Indigo,90,0.18,4
+45,1,Red/Orange/Yellow,648,0.07,0
+46,1,Red/Orange/Yellow/Green/Blue/Indigo/Violet/Black/White,153,0.19,0
+46,2,Red/Orange/Yellow/Green/Blue/Indigo/Violet/Black/White,153,0.1,3
+47,1,Regrow Red/Orange/Yellow,861,0.05,0
+48,1,Red/Yellow/Green,1164,0.04,0
+49,1,Black,202,0.13,0
+49,2,Violet,304,0.06,0
+50,1,Ceramic,55,0.6,0
+51,1,Ceramic,21,0.35,0
+52,1,Ceramic/Rainbow/Violet,84,0.35,0
+53,1,Ceramic/Rainbow/Black/White,112,0.17,0
+54,1,Black/White,466,0.1,0
+55,1,Yellow,593,0.04,0
+55,2,Orange,237,0.04,0
+55,3,Yellow,593,0.04,0
+55,4,Violet,2,0.1,1
+56,1,Black/Violet/Indigo,552,0.08,0
+57,1,Ceramic,63,0.73,0
+58,1,Violet/Indigo/Blue/Green/Yellow/Orange/Red,679,0.04,0
+58,2,Violet/Indigo/Blue/Green/Yellow/Orange/Red,679,0.04,2
+59,1,Red,8,0.84,0
+59,2,Ceramic,28,0.16,0
+60,1,Fish Blimp,1,0.52,0
+61,1,Fish Blimp,7,0.81,0
+62,1,Fish Blimp,6,0.8,0
+62,2,Ceramic/Rainbow,14,0.3,2
+63,1,Fish Blimp,5,0.29,0
+63,2,Ceramic,16,0.15,0
+64,1,Regrow Ceramic,69,0.29,0
+65,1,Black,425,0.04,0
+65,2,White,425,0.04,1
+65,3,Black,425,0.04,1
+66,1,Regrow Orange/Black,1846,0.04,0
+67,1,Rainbow/Ceramic,142,0.14,0
+68,1,Fish Blimp,1,0.45,0
+68,2,Blue/Indigo,1248,0.04,2
+69,1,Regrow Rainbow,301,0.15,0
+70,1,Fish Blimp,9,0.69,0
+70,2,Ceramic,18,0.26,0
+71,1,Red/Green,1196,0.04,0
+71,2,White,598,0.04,1
+72,1,Regrow Red/Orange/Yellow,1872,0.04,0
+73,1,Fish Blimp,15,0.65,0
+73,2,Blue/Indigo/White,75,0.24,3
+74,1,Black/White,314,0.11,0
+74,2,Ceramic,94,0.11,0
+75,1,Regrow Ceramic,159,0.23,0
+76,1,Regrow Rainbow,498,0.09,0
+77,1,Ceramic,158,0.11,0
+78,1,Ceramic/Rainbow/White/Black/Violet,560,0.05,0
+78,2,Ceramic/Rainbow/White/Black/Violet,560,0.04,2
+79,1,Red,20,0.36,0
+80,1,Fish Blimp,12,0.21,0
+80,2,Regrow Ceramic,29,0.1,2

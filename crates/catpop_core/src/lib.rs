@@ -15,4 +15,4 @@ pub use tower::{can_hit, can_place, can_pop_frozen, Cat, CatKind, CatStats, Plac
 pub use upgrade::{Bought, BuyError, Effective, Upgrade};
 pub use settings::{Settings, SETTINGS};
 pub use game::{Event, Game, Phase, PlacedCat, Projectile, ProjectileKind, DT};
-pub use rounds::{all_rounds, Group, Round};
+pub use rounds::{all_rounds, parse_rounds, Group, Round};

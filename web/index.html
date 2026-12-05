@@ -22,7 +22,9 @@ const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super"];
 const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1"];
 const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556"];
 const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0"];
-const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8"];
+const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8",
+              "#D4537E","#C4733B","#5B8DB8"];   // ..., Rainbow, Ceramic, Fish Blimp
+const RAINBOW_TIER = 9, CERAMIC_TIER = 10, FISH_TIER = 11;
 const INK = "#2C2C2A", PAPER = "#F1EFE8", GREEN = "#1D9E75";
 
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
@@ -251,23 +253,58 @@ function arm(sx, sy, ang, s, k, item) {
   else if (item === "star") star(px + dx * 4 * s, py + dy * 4 * s, 3 * s, "#FAC775");
   ell(px, py, 2.8 * s, 2.8 * s, FUR[k]);
 }
-function bloon(x, y, r, tier, frozen, regrow) {
-  poly([[x, y + r * 1.05], [x - r * 0.3, y + r * 1.5], [x + r * 0.3, y + r * 1.5]], TIER[tier]);
-  if (regrow) {
-    // Regrow bloons are heart-shaped
-    const s = r / 14, pts = [];
-    for (let k = 0; k < 32; k++) {
-      const t = Math.PI * 2 * k / 32;
-      pts.push([x + 16 * Math.sin(t) ** 3 * s * 0.95,
-                y + (-(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) - 2.5) * s]);
-    }
-    poly(pts, TIER[tier]);
-    ctx.strokeStyle = frozen ? "#378ADD" : "#444441"; ctx.lineWidth = frozen ? 2 : 1; ctx.stroke();
-    ell(x - r * 0.45, y - r * 0.45, r * 0.16, r * 0.22, "rgba(255,255,255,0.6)");
-  } else {
-    ell(x, y, r * 0.85, r, TIER[tier], frozen ? "#378ADD" : "#444441", frozen ? 2 : 1);
-    ell(x - r * 0.3, y - r * 0.4, r * 0.2, r * 0.3, "rgba(255,255,255,0.6)");
+function heartPts(x, y, r) {
+  const s = r / 14, pts = [];
+  for (let k = 0; k < 32; k++) {
+    const t = Math.PI * 2 * k / 32;
+    pts.push([x + 16 * Math.sin(t) ** 3 * s * 0.95,
+              y + (-(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) - 2.5) * s]);
   }
+  return pts;
+}
+function ovalPts(x, y, rx, ry) {
+  const pts = [];
+  for (let k = 0; k < 24; k++) { const a = Math.PI * 2 * k / 24; pts.push([x + Math.cos(a) * rx, y + Math.sin(a) * ry]); }
+  return pts;
+}
+// The Fish Blimp: a big fish that faces the way it swims (never upside down).
+function fish(x, y, l, heading, hp) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(heading); if (Math.cos(heading) < 0) ctx.scale(1, -1);
+  const body = "#5B8DB8", edge = "#2C4F6E";
+  poly([[-l * 0.8, 0], [-l * 1.35, -l * 0.5], [-l * 1.2, 0], [-l * 1.35, l * 0.5]], edge);
+  poly([[-l * 0.2, -l * 0.45], [l * 0.15, -l * 0.8], [l * 0.3, -l * 0.42]], edge);
+  ell(0, 0, l, l * 0.55, body, edge, 2);
+  ell(l * 0.05, l * 0.22, l * 0.7, l * 0.22, "#A9C8E2");
+  ctx.beginPath(); ctx.arc(l * 0.35, 0, l * 0.35, -0.9, 0.9); ctx.strokeStyle = edge; ctx.lineWidth = 1.5; ctx.stroke();
+  ell(l * 0.62, -l * 0.15, l * 0.14, l * 0.14, "#fff", edge, 1);
+  ell(l * 0.66, -l * 0.15, l * 0.07, l * 0.07, INK);
+  line(l * 0.85, l * 0.12, l * 0.97, l * 0.08, edge, 1.5);
+  ctx.restore();
+  if (hp < 1) {
+    ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(x - l, y - l * 1.05, l * 2, 4);
+    ctx.fillStyle = "#E24B4A"; ctx.fillRect(x - l, y - l * 1.05, l * 2 * hp, 4);
+  }
+}
+function bloon(x, y, r, tier, frozen, regrow, hp = 1, heading = 0) {
+  if (tier === FISH_TIER) { fish(x, y, r * 2.4, heading, hp); return; }
+  const edge = frozen ? "#378ADD" : tier === CERAMIC_TIER ? "#7A3E14" : "#444441";
+  poly([[x, y + r * 1.05], [x - r * 0.3, y + r * 1.5], [x + r * 0.3, y + r * 1.5]], TIER[tier]);
+  // the body: a heart for Regrow bloons, otherwise a round bloon
+  const shape = s => regrow ? heartPts(x, y, r * s) : ovalPts(x, y, r * 0.85 * s, r * s);
+  poly(shape(1), TIER[tier]);
+  if (tier === RAINBOW_TIER) for (let k = 0; k < 7; k++) poly(shape(1 - (k + 1) * 0.12), TIER[k]);   // rings, red outside
+  if (tier === CERAMIC_TIER && hp < 1) {
+    // cracks spread as the clay shell takes hits
+    const n = Math.ceil((1 - hp) * 4);
+    for (let k = 0; k < n; k++) {
+      const a = 0.7 + k * 1.6, P = (ang, d) => [x + Math.cos(ang) * r * d, y + Math.sin(ang) * r * d];
+      const [p0, p1, p2] = [P(a, 0.15), P(a + 0.35, 0.5), P(a - 0.1, 0.82)];
+      ctx.beginPath(); ctx.moveTo(...p0); ctx.lineTo(...p1); ctx.lineTo(...p2); ctx.strokeStyle = "#5A2A0A"; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+  }
+  poly(shape(1), null, edge, frozen ? 2 : 1);
+  if (regrow) ell(x - r * 0.45, y - r * 0.45, r * 0.16, r * 0.22, "rgba(255,255,255,0.6)");
+  else ell(x - r * 0.3, y - r * 0.4, r * 0.2, r * 0.3, "rgba(255,255,255,0.6)");
   if (frozen) ell(x, y, r * 1.15, r * 1.3, "rgba(181,212,244,0.45)");
 }
 
@@ -280,7 +317,8 @@ function draw() {
   drawMap(route);
   drawCats(cats);
   const b = floats(G.bloons());
-  for (let i = 0; i < b.length; i += 4) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0);   // flags: 1 frozen, 2 regrow
+  // x, y, tier, flags (1 frozen, 2 regrow), hp, heading
+  for (let i = 0; i < b.length; i += 6) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5]);
   drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
   if (selected) drawCard(cats);
   if (showSettings) drawSettings();
@@ -437,7 +475,7 @@ function drawBar() {
   const n = Math.max(1, up.length / 2), step = Math.min(54, (H - 128 - 6) / n);
   const br = Math.min(14, step * 0.36), fs = Math.floor(Math.min(20, step * 0.5));
   let y = 128 - (14 - br);
-  for (let i = 0; i < up.length; i += 2) { bloon(lx + 18, y, br, up[i] % 16, false, up[i] >= 16); txt("×" + up[i+1], lx + 42, y + fs * 0.4, fs, "#444441", "left", 700); y += step; }
+  for (let i = 0; i < up.length; i += 2) { bloon(lx + 18, y, br * (up[i] % 16 === FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16); txt("×" + up[i+1], lx + 42, y + fs * 0.4, fs, "#444441", "left", 700); y += step; }
   const rx = W - RAIL_R + 8;
   ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
   txt(fmt(G.money()), rx + rw, 31, 24, "#633806", "right", 700);

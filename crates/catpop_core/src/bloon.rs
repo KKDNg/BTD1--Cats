@@ -1,8 +1,10 @@
 //! Bloon tiers and moving bloons along a map's route.
 //!
 //! Tier data comes from the "Bloons" tab of the BTD1 Reference sheet.
-//! Each tier pops into exactly one bloon of the tier below it, so a bloon's
-//! layer count (RBE) is its position in the chain: Red = 1 ... White = 9.
+//! Red to White each pop into one bloon of the tier below. The big bloons
+//! split: a Rainbow bursts into one of each colour from Violet down to Red,
+//! a Ceramic (10-hit clay shell) cracks into 2 Rainbows, and a Fish Blimp
+//! (200 hits) drops 4 Ceramics.
 
 use crate::map::{GridPos, Map};
 
@@ -17,10 +19,13 @@ pub enum BloonTier {
     Violet,
     Black,
     White,
+    Rainbow,
+    Ceramic,
+    FishBlimp,
 }
 
 impl BloonTier {
-    pub const ALL: [BloonTier; 9] = [
+    pub const ALL: [BloonTier; 12] = [
         BloonTier::Red,
         BloonTier::Orange,
         BloonTier::Yellow,
@@ -30,6 +35,9 @@ impl BloonTier {
         BloonTier::Violet,
         BloonTier::Black,
         BloonTier::White,
+        BloonTier::Rainbow,
+        BloonTier::Ceramic,
+        BloonTier::FishBlimp,
     ];
 
     pub fn name(self) -> &'static str {
@@ -43,34 +51,76 @@ impl BloonTier {
             BloonTier::Violet => "Violet",
             BloonTier::Black => "Black",
             BloonTier::White => "White",
+            BloonTier::Rainbow => "Rainbow",
+            BloonTier::Ceramic => "Ceramic",
+            BloonTier::FishBlimp => "Fish Blimp",
         }
     }
 
-    /// What this bloon turns into when popped. `None` means it's gone.
-    pub fn child(self) -> Option<BloonTier> {
+    /// What this bloon turns into when its last hit lands. Empty = gone.
+    /// The first child carries on as the same bloon; the rest are new
+    /// bloons released just behind it.
+    pub fn children(self) -> &'static [BloonTier] {
         use BloonTier::*;
         match self {
-            Red => None,
-            Orange => Some(Red),
-            Yellow => Some(Orange),
-            Green => Some(Yellow),
-            Blue => Some(Green),
-            Indigo => Some(Blue),
-            Violet => Some(Indigo),
-            Black => Some(Violet),
-            White => Some(Black),
+            Red => &[],
+            Orange => &[Red],
+            Yellow => &[Orange],
+            Green => &[Yellow],
+            Blue => &[Green],
+            Indigo => &[Blue],
+            Violet => &[Indigo],
+            Black => &[Violet],
+            White => &[Black],
+            Rainbow => &[Violet, Indigo, Blue, Green, Yellow, Orange, Red],
+            Ceramic => &[Rainbow, Rainbow],
+            FishBlimp => &[Ceramic, Ceramic, Ceramic, Ceramic],
         }
     }
 
-    /// The tier that pops into this one (what a Regrow bloon grows back to).
-    pub fn parent(self) -> Option<BloonTier> {
-        BloonTier::ALL.into_iter().find(|t| t.child() == Some(self))
+    /// Hits this tier takes before it pops into its children.
+    pub fn hits(self) -> u32 {
+        match self {
+            BloonTier::Ceramic => 10,
+            BloonTier::FishBlimp => 200,
+            _ => 1,
+        }
     }
 
-    /// Total layers: hits needed to fully pop it, money earned, and lives
-    /// lost if it escapes.
+    /// What a Regrow bloon grows back into, one step at a time. The Fish
+    /// Blimp never regrows.
+    pub fn grows_into(self) -> Option<BloonTier> {
+        use BloonTier::*;
+        match self {
+            Red => Some(Orange),
+            Orange => Some(Yellow),
+            Yellow => Some(Green),
+            Green => Some(Blue),
+            Blue => Some(Indigo),
+            Indigo => Some(Violet),
+            Violet => Some(Black),
+            Black => Some(White),
+            White => Some(Rainbow),
+            Rainbow => Some(Ceramic),
+            Ceramic | FishBlimp => None,
+        }
+    }
+
+    /// Total hits to clear it completely, which is also the money it pays.
     pub fn layers(self) -> u32 {
-        1 + self.child().map_or(0, BloonTier::layers)
+        self.hits() + self.children().iter().map(|c| c.layers()).sum::<u32>()
+    }
+
+    /// Lives lost if it reaches the exit. Small bloons cost their layers;
+    /// big ones are capped so one leak isn't fatal, except the Fish Blimp,
+    /// which ends the game.
+    pub fn lives_cost(self) -> u32 {
+        match self {
+            BloonTier::Rainbow => 10,
+            BloonTier::Ceramic => 25,
+            BloonTier::FishBlimp => u32::MAX,
+            t => t.layers(),
+        }
     }
 
     /// Black bloons shrug off Bomb Cat blasts (BTD1 rule).
@@ -78,9 +128,9 @@ impl BloonTier {
         self == BloonTier::Black
     }
 
-    /// White bloons can't be frozen by the Ice Cat's sneeze.
+    /// White bloons and Fish Blimps can't be frozen by the Ice Cat's sneeze.
     pub fn immune_to_freeze(self) -> bool {
-        self == BloonTier::White
+        matches!(self, BloonTier::White | BloonTier::FishBlimp)
     }
 
     /// Speed in grid cells per second, from the Bloons tab of the design
@@ -88,15 +138,18 @@ impl BloonTier {
     pub fn speed(self) -> f32 {
         use BloonTier::*;
         match self {
-            Red => 3.92,
-            Orange => 4.45,
-            Yellow => 5.16,
-            Green => 6.13,
-            Blue => 7.54,
-            Indigo => 9.80,
-            Violet => 14.00,
-            Black => 6.13,
-            White => 6.13,
+            Red => 3.0,
+            Orange => 4.0,
+            Yellow => 5.0,
+            Green => 6.0,
+            Blue => 7.0,
+            Indigo => 8.0,
+            Violet => 9.0,
+            Black => 6.0,
+            White => 6.0,
+            Rainbow => 6.0,
+            Ceramic => 7.0,
+            FishBlimp => 2.0,
         }
     }
 }
@@ -120,6 +173,8 @@ pub struct Bloon {
     /// Lowest tier this bloon has been. Layers above it grew back, so
     /// popping them again pays nothing.
     pub lowest: BloonTier,
+    /// Hits left before the current tier pops (Ceramic 10, Fish Blimp 200).
+    pub hp: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,15 +185,18 @@ pub enum Moved {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popped {
-    /// Bloon became its child tier; the same bloon keeps moving.
-    BecameChild,
+    /// A hit on a tough shell (Ceramic, Fish Blimp) that didn't break it.
+    Damaged,
+    /// Bloon became its (first) child tier; the same bloon keeps moving.
+    /// `extra` are more bloons to release just behind it (big bloons split).
+    BecameChild { extra: &'static [BloonTier] },
     /// Last layer gone.
     Destroyed,
 }
 
 impl Bloon {
     pub fn new(id: u32, tier: BloonTier) -> Self {
-        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier }
+        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits() }
     }
 
     pub fn new_regrow(id: u32, tier: BloonTier) -> Self {
@@ -163,8 +221,9 @@ impl Bloon {
             return false;
         }
         self.regrow_t = 0.0;
-        if let Some(p) = self.tier.parent() {
+        if let Some(p) = self.tier.grows_into() {
             self.tier = p;
+            self.hp = p.hits();
         }
         true
     }
@@ -187,14 +246,47 @@ impl Bloon {
     /// Pop one layer. Returns what happened; the caller awards $1 per pop.
     pub fn pop(&mut self) -> Popped {
         self.regrow_t = 0.0;
-        match self.tier.child() {
-            Some(child) => {
-                self.tier = child;
-                self.lowest = self.lowest.min(child);
-                Popped::BecameChild
-            }
-            None => Popped::Destroyed,
+        if self.hp > 1 {
+            self.hp -= 1;
+            return Popped::Damaged;
         }
+        match self.tier.children() {
+            [] => Popped::Destroyed,
+            [first, extra @ ..] => {
+                self.tier = *first;
+                self.hp = first.hits();
+                self.lowest = self.lowest.min(*first);
+                Popped::BecameChild { extra }
+            }
+        }
+    }
+
+    /// One of the extra bloons released when this one split, `k` places
+    /// behind it.
+    pub fn split_child(&self, id: u32, tier: BloonTier, k: usize) -> Bloon {
+        Bloon {
+            id,
+            tier,
+            distance: (self.distance - 0.18 * (k + 1) as f32).max(0.0),
+            frozen: self.frozen,
+            regrow_to: self.regrow_to,
+            regrow_t: 0.0,
+            lowest: self.lowest.min(tier),
+            hp: tier.hits(),
+        }
+    }
+
+    /// Fraction of the current shell left (1.0 for one-hit bloons).
+    pub fn hp_fraction(&self) -> f32 {
+        self.hp as f32 / self.tier.hits() as f32
+    }
+
+    /// Direction of travel in radians (0 = right, pi/2 = down), so a Fish
+    /// Blimp can face the way it swims.
+    pub fn heading(&self, map: &Map) -> f32 {
+        let (ax, ay) = map.point_at((self.distance - 0.3).max(0.0));
+        let (bx, by) = map.point_at(self.distance + 0.3);
+        (by - ay).atan2(bx - ax)
     }
 
     /// Position in cell units (cell centres are at x + 0.5, y + 0.5).
@@ -235,7 +327,7 @@ mod tests {
 
     #[test]
     fn layers_follow_the_chain() {
-        let expected = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        let expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 29, 68, 472];
         for (tier, want) in BloonTier::ALL.iter().zip(expected) {
             assert_eq!(tier.layers(), want, "{}", tier.name());
         }
@@ -245,14 +337,14 @@ mod tests {
     fn popping_white_takes_nine_hits() {
         let mut b = Bloon::new(0, BloonTier::White);
         let mut hits = 1;
-        while b.pop() == Popped::BecameChild {
+        while matches!(b.pop(), Popped::BecameChild { .. }) {
             hits += 1;
         }
         assert_eq!(hits, 9);
     }
 
     #[test]
-    fn red_crosses_in_25_seconds() {
+    fn red_crosses_in_about_33_seconds() {
         let map = Map::from_ascii(TRACK_1).unwrap();
         let mut b = Bloon::new(0, BloonTier::Red);
         let dt = 1.0 / 60.0;
@@ -261,7 +353,7 @@ mod tests {
             ticks += 1;
         }
         let secs = (ticks + 1) as f32 * dt;
-        assert!((secs - 25.0).abs() < 0.05, "took {secs}s");
+        assert!((secs - 98.0 / 3.0).abs() < 0.05, "took {secs}s");
     }
 
     #[test]
@@ -306,7 +398,30 @@ mod tests {
         assert!(b.regrow(REGROW_S));
         assert_eq!(b.tier, Yellow);
         assert!(!b.regrow(10.0)); // already back to Yellow
-        assert_eq!(BloonTier::Red.parent(), Some(Orange));
-        assert_eq!(BloonTier::White.parent(), None);
+        assert_eq!(BloonTier::Red.grows_into(), Some(Orange));
+        assert_eq!(BloonTier::FishBlimp.grows_into(), None);
+    }
+
+    #[test]
+    fn ceramic_takes_ten_hits_then_splits_into_two_rainbows() {
+        use BloonTier::*;
+        let mut b = Bloon::new(1, Ceramic);
+        for _ in 0..9 {
+            assert_eq!(b.pop(), Popped::Damaged);
+        }
+        assert_eq!(b.pop(), Popped::BecameChild { extra: &[Rainbow] });
+        assert_eq!(b.tier, Rainbow);
+        assert_eq!(b.pop(), Popped::BecameChild { extra: &[Indigo, Blue, Green, Yellow, Orange, Red] });
+        assert_eq!(b.tier, Violet);
+    }
+
+    #[test]
+    fn big_bloons_cost_capped_lives() {
+        use BloonTier::*;
+        assert_eq!(Violet.lives_cost(), 7);
+        assert_eq!(Rainbow.lives_cost(), 10);
+        assert_eq!(Ceramic.lives_cost(), 25);
+        assert_eq!(FishBlimp.lives_cost(), u32::MAX);
+        assert!(FishBlimp.immune_to_freeze());
     }
 }

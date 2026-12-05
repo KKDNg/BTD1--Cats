@@ -44,8 +44,11 @@ impl CatKind {
     }
 
     pub fn stats(self) -> CatStats {
-        all_stats()
-            .into_iter()
+        // Parsed once; the game asks for stats every frame.
+        static STATS: std::sync::OnceLock<Vec<CatStats>> = std::sync::OnceLock::new();
+        *STATS
+            .get_or_init(all_stats)
+            .iter()
             .find(|s| s.kind == self)
             .expect("every cat kind has a row in data/towers.csv")
     }

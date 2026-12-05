@@ -106,6 +106,8 @@ struct Spawn {
     regrow: bool,
 }
 
+/// Cloneable so the balance bot can try a round on a copy of the game.
+#[derive(Clone)]
 pub struct Game {
     pub map: Map,
     pub rounds: Vec<Round>,
@@ -293,8 +295,8 @@ impl Game {
         for id in escaped {
             if let Some(i) = self.bloons.iter().position(|b| b.id == id) {
                 let b = self.bloons.remove(i);
-                let lost = b.tier.layers();
-                self.lives = self.lives.saturating_sub(lost);
+                let lost = b.tier.lives_cost().min(self.lives);
+                self.lives -= lost;
                 self.events.push(Event::Escaped { tier: b.tier, lives_lost: lost });
             }
         }
@@ -433,8 +435,19 @@ impl Game {
             self.money += 1;
         }
         self.events.push(Event::Popped { x, y, tier });
-        if self.bloons[i].pop() == crate::bloon::Popped::Destroyed {
-            self.bloons.remove(i);
+        match self.bloons[i].pop() {
+            crate::bloon::Popped::Destroyed => {
+                self.bloons.remove(i);
+            }
+            crate::bloon::Popped::BecameChild { extra } => {
+                // Big bloons split: release the rest just behind it.
+                for (k, &t) in extra.iter().enumerate() {
+                    let id = self.id();
+                    let child = self.bloons[i].split_child(id, t, k);
+                    self.bloons.push(child);
+                }
+            }
+            crate::bloon::Popped::Damaged => {}
         }
     }
 

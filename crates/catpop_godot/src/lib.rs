@@ -237,7 +237,8 @@ impl CatGame {
 
     // ---- Moving things --------------------------------------------------
 
-    /// Bloons as [x, y, tier, frozen(0/1)] per bloon, in cell units.
+    /// Bloons as [x, y, tier, flags, hp_fraction, heading] per bloon, in cell
+    /// units. flags: 1 frozen, 2 regrow. heading in radians.
     #[func]
     fn bloons(&self) -> PackedFloat32Array {
         let mut out = PackedFloat32Array::new();
@@ -248,6 +249,8 @@ impl CatGame {
             out.push(tier_index(b.tier) as f32);
             // flags: 1 = frozen, 2 = regrow
             out.push(f32::from(u8::from(b.frozen > 0.0) + 2 * u8::from(b.is_regrow())));
+            out.push(b.hp_fraction());
+            out.push(b.heading(&self.game.map));
         }
         out
     }

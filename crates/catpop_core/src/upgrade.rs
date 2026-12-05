@@ -66,6 +66,12 @@ impl Change {
     }
 }
 
+/// All upgrades, parsed once; the game looks them up every frame.
+pub fn upgrades() -> &'static [Upgrade] {
+    static ALL: std::sync::OnceLock<Vec<Upgrade>> = std::sync::OnceLock::new();
+    ALL.get_or_init(all_upgrades)
+}
+
 pub fn all_upgrades() -> Vec<Upgrade> {
     UPGRADES_CSV
         .lines()
@@ -153,7 +159,7 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
     if !base.upgradable {
         return e;
     }
-    for u in all_upgrades().iter().filter(|u| u.kind == base.kind && bought.has(u.slot)) {
+    for u in upgrades().iter().filter(|u| u.kind == base.kind && bought.has(u.slot)) {
         match u.stat {
             Stat::Range => e.range_cells = u.change.apply(e.range_cells),
             Stat::AttackInterval => e.attack_interval_s = u.change.apply(e.attack_interval_s),
@@ -181,8 +187,8 @@ pub fn buy(base: &CatStats, bought: &mut Bought, slot: u8, money: &mut u32) -> R
     if bought.has(slot) {
         return Err(BuyError::AlreadyBought);
     }
-    let up = all_upgrades()
-        .into_iter()
+    let up = upgrades()
+        .iter()
         .find(|u| u.kind == base.kind && u.slot == slot)
         .ok_or(BuyError::NoSuchSlot)?;
     if *money < up.cost {
@@ -196,7 +202,7 @@ pub fn buy(base: &CatStats, bought: &mut Bought, slot: u8, money: &mut u32) -> R
 /// Sell value: 80% of the cat's cost plus everything spent on upgrades.
 pub fn sell_value(base: &CatStats, bought: Bought) -> u32 {
     let spent: u32 = base.cost
-        + all_upgrades()
+        + upgrades()
             .iter()
             .filter(|u| u.kind == base.kind && bought.has(u.slot))
             .map(|u| u.cost)
@@ -254,12 +260,12 @@ mod tests {
     fn buying_and_selling() {
         let base = CatKind::Bomb.stats();
         let mut bought = Bought::default();
-        let mut money = 800;
+        let mut money = 1100;
         assert_eq!(buy(&base, &mut bought, 1, &mut money), Ok(()));
-        assert_eq!(money, 50);
+        assert_eq!(money, 100);
         assert_eq!(buy(&base, &mut bought, 1, &mut money), Err(BuyError::AlreadyBought));
-        assert_eq!(buy(&base, &mut bought, 2, &mut money), Err(BuyError::NotEnoughMoney { need: 250 }));
-        // (1000 + 750) * 0.8
-        assert_eq!(sell_value(&base, bought), 1400);
+        assert_eq!(buy(&base, &mut bought, 2, &mut money), Err(BuyError::NotEnoughMoney { need: 1000 }));
+        // (1000 + 1000) * 0.8
+        assert_eq!(sell_value(&base, bought), 1600);
     }
 }

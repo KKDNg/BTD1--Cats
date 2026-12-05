@@ -22,8 +22,13 @@ const FUR := [Color("#EF9F27"), Color("#B4B2A9"), Color("#E6F1FB"), Color("#4444
 const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2C2A"), Color("#993556")]
 const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0")]
 const TIER_COLORS := [Color("#E24B4A"), Color("#EF9F27"), Color("#FAC775"), Color("#639922"),
-	Color("#378ADD"), Color("#534AB7"), Color("#D4537E"), Color("#2C2C2A"), Color("#F1EFE8")]
-const TIER_NAMES := ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Black", "White"]
+	Color("#378ADD"), Color("#534AB7"), Color("#D4537E"), Color("#2C2C2A"), Color("#F1EFE8"),
+	Color("#D4537E"), Color("#C4733B"), Color("#5B8DB8")]
+const TIER_NAMES := ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Black", "White",
+	"Rainbow", "Ceramic", "Fish Blimp"]
+const RAINBOW_TIER := 9
+const CERAMIC_TIER := 10
+const FISH_TIER := 11
 const INK := Color("#2C2C2A")
 const PAPER := Color("#F1EFE8")
 const GREEN := Color("#1D9E75")
@@ -522,22 +527,70 @@ func _draw_cats() -> void:
 			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
 
 
-func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false) -> void:
+func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false, hp := 1.0, heading := 0.0) -> void:
+	if tier == FISH_TIER:
+		_draw_fish(c, r * 2.4, heading, hp)
+		return
 	var col: Color = TIER_COLORS[tier]
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 1.05), c + Vector2(-r * 0.3, r * 1.5), c + Vector2(r * 0.3, r * 1.5)]), col)
 	var line := Color("#378ADD") if frozen else Color("#444441")
+	if tier == CERAMIC_TIER:
+		line = Color("#378ADD") if frozen else Color("#7A3E14")
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 1.05), c + Vector2(-r * 0.3, r * 1.5), c + Vector2(r * 0.3, r * 1.5)]), col)
+	# the body: a heart for Regrow bloons, otherwise a round bloon
+	var outline := _heart_points(c, r) if regrow else _oval_points(c, Vector2(r * 0.85, r))
+	draw_colored_polygon(outline, col)
+	if tier == RAINBOW_TIER:
+		# rings of every colour, red on the outside
+		for k in range(7):
+			var s := 1.0 - (k + 1) * 0.12
+			var ring := _heart_points(c, r * s) if regrow else _oval_points(c, Vector2(r * 0.85 * s, r * s))
+			draw_colored_polygon(ring, TIER_COLORS[k])
+	if tier == CERAMIC_TIER and hp < 1.0:
+		# cracks spread as the clay shell takes hits
+		var n := int(ceil((1.0 - hp) * 4.0))
+		for k in range(n):
+			var a := 0.7 + k * 1.6
+			var p0 := c + Vector2(cos(a), sin(a)) * r * 0.15
+			var p1 := c + Vector2(cos(a + 0.35), sin(a + 0.35)) * r * 0.5
+			var p2 := c + Vector2(cos(a - 0.1), sin(a - 0.1)) * r * 0.82
+			draw_polyline(PackedVector2Array([p0, p1, p2]), Color("#5A2A0A"), 1.2)
+	outline.append(outline[0])
+	draw_polyline(outline, line, 2.0 if frozen else 1.0, true)
 	if regrow:
-		# Regrow bloons are heart-shaped
-		var pts := _heart_points(c, r)
-		draw_colored_polygon(pts, col)
-		pts.append(pts[0])
-		draw_polyline(pts, line, 2.0 if frozen else 1.0, true)
 		_ellipse(c + Vector2(-r * 0.45, -r * 0.45), Vector2(r * 0.16, r * 0.22), Color(1, 1, 1, 0.6))
 	else:
-		_ellipse(c, Vector2(r * 0.85, r), col, line, 2.0 if frozen else 1.0)
 		_ellipse(c + Vector2(-r * 0.3, -r * 0.4), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.6))
 	if frozen:
 		_ellipse(c, Vector2(r * 1.15, r * 1.3), Color(0.71, 0.83, 0.96, 0.45))
+
+
+func _oval_points(c: Vector2, r: Vector2) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := TAU * i / 24.0
+		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	return pts
+
+
+func _draw_fish(c: Vector2, l: float, heading: float, hp: float) -> void:
+	# The Fish Blimp: a big fish that faces the way it swims (never upside down).
+	var flip := -1.0 if cos(heading) < 0.0 else 1.0
+	draw_set_transform(c, heading, Vector2(1, flip))
+	var body := Color("#5B8DB8")
+	var edge := Color("#2C4F6E")
+	draw_colored_polygon(PackedVector2Array([Vector2(-l * 0.8, 0), Vector2(-l * 1.35, -l * 0.5), Vector2(-l * 1.2, 0), Vector2(-l * 1.35, l * 0.5)]), edge)
+	draw_colored_polygon(PackedVector2Array([Vector2(-l * 0.2, -l * 0.45), Vector2(l * 0.15, -l * 0.8), Vector2(l * 0.3, -l * 0.42)]), edge)
+	_ellipse(Vector2.ZERO, Vector2(l, l * 0.55), body, edge, 2.0)
+	_ellipse(Vector2(l * 0.05, l * 0.22), Vector2(l * 0.7, l * 0.22), Color("#A9C8E2"))
+	draw_arc(Vector2(l * 0.35, 0), l * 0.35, -0.9, 0.9, 10, edge, 1.5)       # gill
+	_ellipse(Vector2(l * 0.62, -l * 0.15), Vector2(l * 0.14, l * 0.14), Color.WHITE, edge, 1.0)
+	_ellipse(Vector2(l * 0.66, -l * 0.15), Vector2(l * 0.07, l * 0.07), INK)
+	draw_line(Vector2(l * 0.85, l * 0.12), Vector2(l * 0.97, l * 0.08), edge, 1.5)  # mouth
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if hp < 1.0:
+		var bar := Rect2(c + Vector2(-l, -l * 1.05), Vector2(l * 2.0, 4.0))
+		draw_rect(bar, Color(0, 0, 0, 0.35))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, 4.0)), Color("#E24B4A"))
 
 
 func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
@@ -554,9 +607,9 @@ func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
 
 func _draw_bloons() -> void:
 	var b: PackedFloat32Array = game.bloons()
-	for i in range(0, b.size(), 4):
+	for i in range(0, b.size(), 6):  # x, y, tier, flags, hp, heading
 		var flags := int(b[i + 3])      # 1 = frozen, 2 = regrow
-		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0)
+		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0, b[i + 4], b[i + 5])
 
 
 func _draw_projectiles() -> void:
@@ -664,7 +717,8 @@ func _draw_bar() -> void:
 	var fs := int(minf(20.0, step * 0.5))
 	var y := 128.0 - (14.0 - br)
 	for i in range(0, up.size(), 2):
-		_draw_bloon(Vector2(lx + 18, y), br, up[i] % 16, false, up[i] >= 16)   # +16 = regrow
+		var t: int = up[i] % 16
+		_draw_bloon(Vector2(lx + 18, y), br * (0.5 if t == FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
 		_text(Vector2(lx + 42, y + fs * 0.4), "×%d" % up[i + 1], fs, Color("#444441"))
 		y += step
 	# money and lives, stacked (right rail)

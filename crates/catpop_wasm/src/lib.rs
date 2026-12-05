@@ -231,16 +231,16 @@ pub extern "C" fn start_round() -> i32 {
     with(|g| g.start_round() as i32)
 }
 
-/// Bloons as [x, y, tier, frozen] each.
+/// Bloons as [x, y, tier, flags, hp_fraction, heading] each.
 #[unsafe(no_mangle)]
 pub extern "C" fn bloons() -> u32 {
     let v = with(|g| {
-        let mut out = Vec::with_capacity(g.bloons.len() * 4);
+        let mut out = Vec::with_capacity(g.bloons.len() * 6);
         for b in &g.bloons {
             let (x, y) = b.position(&g.map);
             // flags: 1 = frozen, 2 = regrow
             let flags = f32::from(u8::from(b.frozen > 0.0) + 2 * u8::from(b.is_regrow()));
-            out.extend([x, y, tier_index(b.tier), flags]);
+            out.extend([x, y, tier_index(b.tier), flags, b.hp_fraction(), b.heading(&g.map)]);
         }
         out
     });

@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "catpop_bot"
+version = "0.1.0"
+dependencies = [
+ "catpop_core",
+]
+
+[[package]]
 name = "catpop_core"
 version = "0.1.0"
 

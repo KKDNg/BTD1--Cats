@@ -1,0 +1,196 @@
+//! Balance bot: a simple computer player for BTD1--Cats.
+//!
+//! It is not a great player, just a sensible one. Before each round (and
+//! every couple of seconds during it) it spends its money on whatever gives
+//! the most popping power per coin: a new cat on the best free spot, or an
+//! upgrade on a cat it already has. If the best option is too expensive it
+//! saves up for it instead of buying something worse.
+//!
+//! "Popping power" is rough on purpose: attacks per second x bloons hit per
+//! attack x how much track the cat can reach (with diminishing returns).
+//! When the map is full it sells its weakest cat to make room for a Super
+//! Cat, as a real player would.
+//! The bot never buys Ice Cats, because frozen bloons can only be popped by
+//! bombs and a simple player would freeze its own darts out of work.
+
+use catpop_core::upgrade::{self, effective, Effective};
+use catpop_core::{Bought, CatKind, Game, GridPos, Phase, DT};
+
+/// The cats the bot will buy.
+const KINDS: [CatKind; 4] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super];
+
+/// How the bot did in one round.
+#[derive(Debug, Clone)]
+pub struct RoundReport {
+    pub round: u32,
+    pub lives_lost: u32,
+    pub lives: u32,
+    pub money: u32,
+    pub cats: usize,
+    pub seconds: f32,
+    pub game_over: bool,
+}
+
+pub struct Bot {
+    /// Points every quarter cell along the track.
+    samples: Vec<(f32, f32)>,
+    /// Every top-left cell a 2x2 cat could sit on.
+    tiles: Vec<GridPos>,
+}
+
+enum Action {
+    Place(CatKind, GridPos),
+    Upgrade(u32, u8),
+    /// Sell this cat and put a Super Cat in its spot.
+    ReplaceWithSuper(u32),
+}
+
+impl Bot {
+    pub fn new(g: &Game) -> Self {
+        let len = g.map.route_length();
+        let mut samples = Vec::new();
+        let mut d = 0.25;
+        while d < len {
+            samples.push(g.map.point_at(d));
+            d += 0.25;
+        }
+        let mut tiles = Vec::new();
+        for y in 0..g.map.height - 1 {
+            for x in 0..g.map.width - 1 {
+                tiles.push(GridPos { x, y });
+            }
+        }
+        Bot { samples, tiles }
+    }
+
+    /// Cells of track within `r` of `c`.
+    fn track_in_range(&self, c: (f32, f32), r: f32) -> f32 {
+        let r2 = r * r;
+        let n = self.samples.iter().filter(|(x, y)| (x - c.0).powi(2) + (y - c.1).powi(2) <= r2).count();
+        n as f32 * 0.25
+    }
+
+    /// Bloons popped per second if there were always targets.
+    fn power(kind: CatKind, e: &Effective) -> f32 {
+        let per_attack = match kind {
+            CatKind::Dart | CatKind::Super => e.pierce as f32,
+            // 8 fur spikes, but only a few point at the track
+            CatKind::Tack => 8.0 * e.pierce as f32 * 0.35,
+            // a blast catches a few bloons, more with a bigger blast
+            CatKind::Bomb => 3.0 * (e.blast_radius.unwrap_or(1.5) / 1.5).powi(2),
+            CatKind::Ice => 0.0,
+        };
+        per_attack / e.attack_interval_s
+    }
+
+    /// Rough popping power of a cat of `kind` with stats `e` at `centre`.
+    fn worth(&self, kind: CatKind, e: &Effective, centre: (f32, f32)) -> f32 {
+        let reach = self.track_in_range(centre, e.range_cells);
+        // more track helps, but a cat can only throw so fast
+        Self::power(kind, e) * 6.0 * (1.0 - (-reach / 6.0).exp())
+    }
+
+    fn best_action(&self, g: &Game) -> Option<(u32, Action)> {
+        let mut best: Option<(f32, u32, Action)> = None;
+        let mut consider = |value: f32, cost: u32, a: Action| {
+            if value > 0.0 && best.as_ref().is_none_or(|b| value > b.0) {
+                best = Some((value, cost, a));
+            }
+        };
+        for kind in KINDS {
+            let base = kind.stats();
+            let e = effective(&base, Bought::default());
+            let mut spot: Option<(f32, GridPos)> = None;
+            for &t in &self.tiles {
+                if g.can_place(kind, t).is_ok() {
+                    let w = self.worth(kind, &e, (t.x as f32 + 1.0, t.y as f32 + 1.0));
+                    if spot.is_none_or(|s| w > s.0) {
+                        spot = Some((w, t));
+                    }
+                }
+            }
+            if let Some((w, t)) = spot {
+                consider(w / base.cost as f32, base.cost, Action::Place(kind, t));
+            } else if kind == CatKind::Super {
+                // No room left: swap out the cat that does least for a Super.
+                let e = effective(&base, Bought::default());
+                for c in g.cats.iter().filter(|c| c.cat.kind != CatKind::Super) {
+                    let centre = c.cat.centre();
+                    let gain = self.worth(kind, &e, centre) - self.worth(c.cat.kind, &c.stats(), centre);
+                    let net = base.cost.saturating_sub(g.sell_value(c.id)).max(1);
+                    consider(gain / net as f32, net, Action::ReplaceWithSuper(c.id));
+                }
+            }
+        }
+        for c in &g.cats {
+            let base = c.cat.kind.stats();
+            if !base.upgradable || c.cat.kind == CatKind::Ice {
+                continue;
+            }
+            for slot in 1..=2u8 {
+                if c.bought.has(slot) {
+                    continue;
+                }
+                let Some(up) = upgrade::upgrades().iter().find(|u| u.kind == c.cat.kind && u.slot == slot) else {
+                    continue;
+                };
+                let mut after = c.bought;
+                if slot == 1 { after.slot1 = true } else { after.slot2 = true }
+                let centre = c.cat.centre();
+                let gain = self.worth(c.cat.kind, &effective(&base, after), centre)
+                    - self.worth(c.cat.kind, &effective(&base, c.bought), centre);
+                consider(gain / up.cost as f32, up.cost, Action::Upgrade(c.id, slot));
+            }
+        }
+        best.map(|(_, cost, a)| (cost, a))
+    }
+
+    /// Spend money on the best options until the best one costs too much.
+    pub fn spend(&self, g: &mut Game) {
+        while let Some((cost, action)) = self.best_action(g) {
+            if g.money < cost {
+                break; // save up for it
+            }
+            let done = match action {
+                Action::Place(kind, at) => g.place(kind, at).is_some(),
+                Action::Upgrade(id, slot) => g.upgrade(id, slot).is_ok(),
+                Action::ReplaceWithSuper(id) => {
+                    let at = g.cat(id).map(|c| c.cat.at);
+                    match at {
+                        Some(at) if g.sell(id) => g.place(CatKind::Super, at).is_some(),
+                        _ => false,
+                    }
+                }
+            };
+            if !done {
+                break;
+            }
+        }
+    }
+
+    /// Play the next round, shopping before it and every 2 s during it.
+    pub fn play_round(&self, g: &mut Game) -> RoundReport {
+        let round = g.round;
+        let lives_before = g.lives;
+        self.spend(g);
+        g.start_round();
+        let mut steps = 0u32;
+        while g.phase == Phase::Playing && steps < 60 * 900 {
+            g.step();
+            g.events.clear();
+            steps += 1;
+            if steps % 120 == 0 {
+                self.spend(g);
+            }
+        }
+        RoundReport {
+            round,
+            lives_lost: lives_before - g.lives,
+            lives: g.lives,
+            money: g.money,
+            cats: g.cats.len(),
+            seconds: steps as f32 * DT,
+            game_over: g.phase == Phase::Lost,
+        }
+    }
+}

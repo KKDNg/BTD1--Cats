@@ -1,0 +1,8 @@
+[package]
+name = "catpop_bot"
+version = "0.1.0"
+edition = "2024"
+description = "Balance bot: plays BTD1--Cats headlessly and reports how each round went."
+
+[dependencies]
+catpop_core = { path = "../catpop_core" }

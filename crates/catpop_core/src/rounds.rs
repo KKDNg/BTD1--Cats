@@ -65,9 +65,16 @@ fn tier_from_name(s: &str) -> BloonTier {
         .unwrap_or_else(|| panic!("unknown bloon in rounds.csv: {s}"))
 }
 
+/// The rounds built into the game (data/rounds.csv + data/comments.csv).
 pub fn all_rounds() -> Vec<Round> {
+    parse_rounds(ROUNDS_CSV, COMMENTS_CSV)
+}
+
+/// Read rounds from the text of a rounds.csv and a comments.csv. The balance
+/// bot uses this to try out rounds without rebuilding the game.
+pub fn parse_rounds(rounds_csv: &str, comments_csv: &str) -> Vec<Round> {
     let mut rounds: Vec<Round> = Vec::new();
-    for line in ROUNDS_CSV.lines().map(str::trim) {
+    for line in rounds_csv.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') || line.starts_with("round,") {
             continue;
         }
@@ -90,7 +97,7 @@ pub fn all_rounds() -> Vec<Round> {
             _ => rounds.push(Round { number, groups: vec![group], comment: None }),
         }
     }
-    for line in COMMENTS_CSV.lines().map(str::trim) {
+    for line in comments_csv.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -111,16 +118,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fifty_rounds_in_order() {
+    fn eighty_rounds_in_order() {
         let rounds = all_rounds();
-        assert_eq!(rounds.len(), 50);
+        assert_eq!(rounds.len(), 80);
         for (i, r) in rounds.iter().enumerate() {
             assert_eq!(r.number as usize, i + 1);
             assert!(!r.groups.is_empty());
         }
         assert_eq!(rounds[0].total_layers(), 12);
-        assert_eq!(rounds[34].total_layers(), 630); // round 35, the parade
-        assert_eq!(rounds[49].total_layers(), 1305); // round 50, all Regrow
+        assert_eq!(rounds[59].total_layers(), 472); // round 60: one Fish Blimp
     }
 
     #[test]
