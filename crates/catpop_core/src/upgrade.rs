@@ -1,8 +1,9 @@
-//! Cat upgrades: two independent slots per cat, bought in any order.
+//! Cat upgrades: two paths of three tiers per cat, BTD5 style.
 //!
-//! Upgrades live in `data/upgrades.csv` (synced from the design sheet).
-//! A cat can only buy upgrades if its `upgradable` flag is set on the
-//! Towers tab.
+//! Any mix up to 2-2 is allowed; then only one path can go on to tier 3
+//! (3-2 or 2-3). Upgrades live in `data/upgrades.csv` (synced from the
+//! design sheet). Tier 3 "special" effects are built into the game and
+//! looked up with [`Effective::special`].
 
 use crate::tower::{CatKind, CatStats, SELL_RATE};
 
@@ -10,6 +11,8 @@ const UPGRADES_CSV: &str = include_str!("../../../data/upgrades.csv");
 
 /// Base values for stats that aren't on the Towers tab.
 pub const BASE_PIERCE: u32 = 1;
+/// Highest tier on a path.
+pub const MAX_TIER: u8 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stat {
@@ -19,44 +22,36 @@ pub enum Stat {
     Freeze,
     BlastRadius,
     Damage,
+    /// Layers the Ice Cat's sneeze pops off what it freezes.
+    FreezeDamage,
+    /// A tier 3 effect built into the game (see `Special`).
+    Special,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Change {
     Set(f32),
     Multiply(f32),
+    None,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Upgrade {
     pub kind: CatKind,
-    pub slot: u8,
+    /// 1 = the damage path, 2 = the range / speed path.
+    pub path: u8,
+    pub tier: u8,
     pub name: String,
     pub cost: u32,
     pub stat: Stat,
     pub change: Change,
+    /// Short player-facing description from the sheet.
+    pub blurb: String,
 }
 
 impl Upgrade {
-    /// Short player-facing description, e.g. "+40% range".
     pub fn describe(&self) -> String {
-        let what = match self.stat {
-            Stat::Pierce => "pierce",
-            Stat::Range => "range",
-            Stat::AttackInterval => "attack speed",
-            Stat::Freeze => "freeze time",
-            Stat::BlastRadius => "blast size",
-            Stat::Damage => "layers per shot",
-        };
-        match (self.stat, self.change) {
-            (Stat::Pierce, Change::Set(v)) => format!("Pops {} bloons", v as i32),
-            (Stat::Damage, Change::Set(v)) => format!("Pops {} layers, even frozen", v as i32),
-            (Stat::AttackInterval, Change::Multiply(v)) => {
-                format!("+{}% attack speed", ((1.0 / v - 1.0) * 100.0).round() as i32)
-            }
-            (_, Change::Multiply(v)) => format!("+{}% {what}", ((v - 1.0) * 100.0).round() as i32),
-            (_, Change::Set(v)) => format!("{what} {v}"),
-        }
+        self.blurb.clone()
     }
 }
 
@@ -65,6 +60,7 @@ impl Change {
         match self {
             Change::Set(x) => x,
             Change::Multiply(x) => v * x,
+            Change::None => v,
         }
     }
 }
@@ -75,98 +71,165 @@ pub fn upgrades() -> &'static [Upgrade] {
     ALL.get_or_init(all_upgrades)
 }
 
+/// The upgrade at this path and tier, if there is one.
+pub fn find(kind: CatKind, path: u8, tier: u8) -> Option<&'static Upgrade> {
+    upgrades().iter().find(|u| u.kind == kind && u.path == path && u.tier == tier)
+}
+
 pub fn all_upgrades() -> Vec<Upgrade> {
     UPGRADES_CSV
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("tower,"))
         .map(|line| {
-            let f: Vec<&str> = line.split(',').map(str::trim).collect();
+            let f: Vec<&str> = line.splitn(9, ',').map(str::trim).collect();
             let bad = |what: &str| -> ! { panic!("bad {what} in upgrades.csv: {line}") };
             let kind = match f[0] {
                 "Dart" => CatKind::Dart,
                 "Tack" => CatKind::Tack,
                 "Ice" => CatKind::Ice,
                 "Bomb" => CatKind::Bomb,
-                "Sniper" => CatKind::Sniper,
                 "Super" => CatKind::Super,
+                "Sniper" => CatKind::Sniper,
                 _ => bad("cat"),
             };
-            let stat = match f[4] {
+            let stat = match f[5] {
                 "pierce" => Stat::Pierce,
                 "range" => Stat::Range,
                 "attack_interval" => Stat::AttackInterval,
                 "freeze" => Stat::Freeze,
                 "blast_radius" => Stat::BlastRadius,
                 "damage" => Stat::Damage,
+                "freeze_damage" => Stat::FreezeDamage,
+                "special" => Stat::Special,
                 _ => bad("stat"),
             };
-            let value: f32 = f[6].parse().unwrap_or_else(|_| bad("value"));
-            let change = match f[5] {
-                "set" => Change::Set(value),
-                "multiply" => Change::Multiply(value),
+            let change = match f[6] {
+                "set" => Change::Set(f[7].parse().unwrap_or_else(|_| bad("value"))),
+                "multiply" => Change::Multiply(f[7].parse().unwrap_or_else(|_| bad("value"))),
+                "-" | "" => Change::None,
                 _ => bad("change"),
             };
             Upgrade {
                 kind,
-                slot: f[1].parse().unwrap_or_else(|_| bad("slot")),
-                name: f[2].to_string(),
-                cost: f[3].parse().unwrap_or_else(|_| bad("cost")),
+                path: f[1].parse().unwrap_or_else(|_| bad("path")),
+                tier: f[2].parse().unwrap_or_else(|_| bad("tier")),
+                name: f[3].to_string(),
+                cost: f[4].parse().unwrap_or_else(|_| bad("cost")),
                 stat,
                 change,
+                blurb: f.get(8).unwrap_or(&"").to_string(),
             }
         })
         .collect()
 }
 
-/// Which upgrade slots a cat has bought.
+/// How far a cat has upgraded each path (0 to 3).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Bought {
-    pub slot1: bool,
-    pub slot2: bool,
+    pub p1: u8,
+    pub p2: u8,
 }
 
 impl Bought {
-    pub fn has(&self, slot: u8) -> bool {
-        match slot {
-            1 => self.slot1,
-            2 => self.slot2,
-            _ => false,
+    pub fn tier(&self, path: u8) -> u8 {
+        match path {
+            1 => self.p1,
+            2 => self.p2,
+            _ => 0,
         }
     }
-    fn set(&mut self, slot: u8) {
-        match slot {
-            1 => self.slot1 = true,
-            2 => self.slot2 = true,
+    pub fn has(&self, path: u8, tier: u8) -> bool {
+        self.tier(path) >= tier
+    }
+    fn set(&mut self, path: u8, tier: u8) {
+        match path {
+            1 => self.p1 = tier,
+            2 => self.p2 = tier,
             _ => {}
         }
     }
+    /// Why the next tier on this path can't be bought, if it can't.
+    pub fn blocked(&self, path: u8) -> Option<BuyError> {
+        let next = self.tier(path) + 1;
+        let other = self.tier(3 - path);
+        if !(1..=2).contains(&path) {
+            Some(BuyError::NoSuchSlot)
+        } else if next > MAX_TIER {
+            Some(BuyError::AlreadyBought)
+        } else if next == MAX_TIER && other == MAX_TIER {
+            Some(BuyError::OtherPathChosen)
+        } else {
+            None
+        }
+    }
+}
+
+/// The tier 3 effects that need code, not just a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Special {
+    TripleDarts,
+    HissyFit,
+    ScaredyCat,
+    Shatter,
+    Permafrost,
+    Fireworks,
+    RocketPaws,
+    Lasers,
+    SuperGoose,
+    SuperWoodpecker,
 }
 
 /// A cat's stats after its bought upgrades are applied.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Effective {
+    pub kind: CatKind,
+    pub bought: Bought,
     pub range_cells: f32,
     pub attack_interval_s: f32,
     pub pierce: u32,
     pub freeze_s: Option<f32>,
     pub blast_radius: Option<f32>,
     pub damage: u32,
+    pub freeze_damage: u32,
+}
+
+impl Effective {
+    pub fn special(&self, s: Special) -> bool {
+        let (p1, p2, k) = (self.bought.p1, self.bought.p2, self.kind);
+        use CatKind::*;
+        match s {
+            Special::TripleDarts => k == Dart && p2 == 3,
+            Special::HissyFit => k == Tack && p1 == 3,
+            Special::ScaredyCat => k == Tack && p2 == 3,
+            Special::Shatter => k == Ice && p1 == 3,
+            Special::Permafrost => k == Ice && p2 == 3,
+            Special::Fireworks => k == Bomb && p1 == 3,
+            Special::RocketPaws => k == Bomb && p2 == 3,
+            Special::Lasers => k == Super && p1 >= 2,
+            Special::SuperGoose => k == Super && p1 == 3,
+            Special::SuperWoodpecker => k == Super && p2 == 3,
+        }
+    }
 }
 
 pub fn effective(base: &CatStats, bought: Bought) -> Effective {
     let mut e = Effective {
+        kind: base.kind,
+        bought,
         range_cells: base.range_cells,
         attack_interval_s: base.attack_interval_s,
         pierce: BASE_PIERCE,
         freeze_s: base.freeze_s,
         blast_radius: base.blast_radius_cells,
         damage: base.damage,
+        freeze_damage: 0,
     };
     if !base.upgradable {
         return e;
     }
-    for u in upgrades().iter().filter(|u| u.kind == base.kind && bought.has(u.slot)) {
+    // Apply tier by tier, path 1 then path 2.
+    for u in upgrades().iter().filter(|u| u.kind == base.kind && bought.has(u.path, u.tier)) {
         match u.stat {
             Stat::Range => e.range_cells = u.change.apply(e.range_cells),
             Stat::AttackInterval => e.attack_interval_s = u.change.apply(e.attack_interval_s),
@@ -174,6 +237,8 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
             Stat::Freeze => e.freeze_s = e.freeze_s.map(|v| u.change.apply(v)),
             Stat::BlastRadius => e.blast_radius = e.blast_radius.map(|v| u.change.apply(v)),
             Stat::Damage => e.damage = u.change.apply(e.damage as f32).round() as u32,
+            Stat::FreezeDamage => e.freeze_damage = u.change.apply(e.freeze_damage as f32).round() as u32,
+            Stat::Special => {}
         }
     }
     e
@@ -182,28 +247,29 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
 #[derive(Debug, PartialEq, Eq)]
 pub enum BuyError {
     NotUpgradable,
+    /// This path is already at tier 3.
     AlreadyBought,
+    /// The other path already went to tier 3.
+    OtherPathChosen,
     NoSuchSlot,
     NotEnoughMoney { need: u32 },
 }
 
-/// Try to buy an upgrade slot. On success, deducts the cost from `money`.
-pub fn buy(base: &CatStats, bought: &mut Bought, slot: u8, money: &mut u32) -> Result<(), BuyError> {
+/// Try to buy the next tier on a path. On success, deducts the cost.
+pub fn buy(base: &CatStats, bought: &mut Bought, path: u8, money: &mut u32) -> Result<(), BuyError> {
     if !base.upgradable {
         return Err(BuyError::NotUpgradable);
     }
-    if bought.has(slot) {
-        return Err(BuyError::AlreadyBought);
+    if let Some(e) = bought.blocked(path) {
+        return Err(e);
     }
-    let up = upgrades()
-        .iter()
-        .find(|u| u.kind == base.kind && u.slot == slot)
-        .ok_or(BuyError::NoSuchSlot)?;
+    let tier = bought.tier(path) + 1;
+    let up = find(base.kind, path, tier).ok_or(BuyError::NoSuchSlot)?;
     if *money < up.cost {
         return Err(BuyError::NotEnoughMoney { need: up.cost });
     }
     *money -= up.cost;
-    bought.set(slot);
+    bought.set(path, tier);
     Ok(())
 }
 
@@ -212,7 +278,7 @@ pub fn sell_value(base: &CatStats, bought: Bought) -> u32 {
     let spent: u32 = base.cost
         + upgrades()
             .iter()
-            .filter(|u| u.kind == base.kind && bought.has(u.slot))
+            .filter(|u| u.kind == base.kind && bought.has(u.path, u.tier))
             .map(|u| u.cost)
             .sum::<u32>();
     (spent as f32 * SELL_RATE).round() as u32
@@ -222,60 +288,60 @@ pub fn sell_value(base: &CatStats, bought: Bought) -> u32 {
 mod tests {
     use super::*;
 
-    const BOTH: Bought = Bought { slot1: true, slot2: true };
-
     #[test]
-    fn every_upgradable_cat_has_its_slots() {
-        let ups = all_upgrades();
+    fn every_cat_has_two_paths_of_three() {
         for kind in CatKind::ALL {
-            if kind.stats().upgradable {
-                // the Super Cat has one upgrade (Super Goose), the rest two
-                let slots: &[u8] = if kind == CatKind::Super { &[1] } else { &[1, 2] };
-                for &slot in slots {
-                    assert!(ups.iter().any(|u| u.kind == kind && u.slot == slot), "{kind:?} slot {slot}");
+            for path in 1..=2 {
+                for tier in 1..=3 {
+                    assert!(find(kind, path, tier).is_some(), "{kind:?} path {path} tier {tier}");
                 }
             }
         }
     }
 
     #[test]
-    fn dart_upgrades_apply() {
+    fn two_two_then_only_one_path_to_three() {
         let base = CatKind::Dart.stats();
-        let e = effective(&base, BOTH);
-        assert_eq!(e.pierce, 2);
-        assert!((e.range_cells - 7.0).abs() < 1e-4);
-        assert_eq!(e.attack_interval_s, base.attack_interval_s);
-    }
-
-    #[test]
-    fn ice_and_bomb_upgrades_apply() {
-        let ice = effective(&CatKind::Ice.stats(), Bought { slot1: true, slot2: false });
-        assert!((ice.freeze_s.unwrap() - 2.0).abs() < 1e-4); // 1.25 * 1.6
-        let bomb = effective(&CatKind::Bomb.stats(), Bought { slot1: true, slot2: false });
-        assert!((bomb.blast_radius.unwrap() - 2.25).abs() < 1e-4); // 1.5 * 1.5
-    }
-
-    #[test]
-    fn super_cat_is_locked_while_not_upgradable() {
-        let base = CatKind::Super.stats();
-        let mut money = 100_000;
-        let mut bought = Bought::default();
-        if !base.upgradable {
-            assert_eq!(buy(&base, &mut bought, 1, &mut money), Err(BuyError::NotUpgradable));
-            assert_eq!(effective(&base, BOTH).pierce, 1);
+        let mut b = Bought::default();
+        let mut money = 1_000_000;
+        for _ in 0..2 {
+            buy(&base, &mut b, 1, &mut money).unwrap();
+            buy(&base, &mut b, 2, &mut money).unwrap();
         }
+        assert_eq!(b, Bought { p1: 2, p2: 2 });
+        buy(&base, &mut b, 2, &mut money).unwrap(); // 2-3
+        assert_eq!(buy(&base, &mut b, 1, &mut money), Err(BuyError::OtherPathChosen));
+        assert_eq!(buy(&base, &mut b, 2, &mut money), Err(BuyError::AlreadyBought));
+        // 3-0 is fine too
+        let mut c = Bought::default();
+        for _ in 0..3 {
+            buy(&base, &mut c, 1, &mut money).unwrap();
+        }
+        assert_eq!(c.p1, 3);
+    }
+
+    #[test]
+    fn stats_stack_up_a_path() {
+        let dart = effective(&CatKind::Dart.stats(), Bought { p1: 3, p2: 1 });
+        assert_eq!((dart.pierce, dart.damage), (3, 2));
+        assert!((dart.range_cells - 7.0).abs() < 1e-4);
+        assert!(effective(&CatKind::Dart.stats(), Bought { p1: 0, p2: 3 }).special(Special::TripleDarts));
+        let ice = effective(&CatKind::Ice.stats(), Bought { p1: 2, p2: 0 });
+        assert_eq!(ice.freeze_damage, 2);
+        let cookie = effective(&CatKind::Sniper.stats(), Bought { p1: 3, p2: 2 });
+        assert_eq!(cookie.damage, 18);
     }
 
     #[test]
     fn buying_and_selling() {
         let base = CatKind::Bomb.stats();
         let mut bought = Bought::default();
-        let mut money = 1100;
+        let first = find(CatKind::Bomb, 1, 1).unwrap().cost;
+        let mut money = first;
         assert_eq!(buy(&base, &mut bought, 1, &mut money), Ok(()));
-        assert_eq!(money, 100);
-        assert_eq!(buy(&base, &mut bought, 1, &mut money), Err(BuyError::AlreadyBought));
-        assert_eq!(buy(&base, &mut bought, 2, &mut money), Err(BuyError::NotEnoughMoney { need: 1000 }));
-        // (1000 + 1000) * 0.8
-        assert_eq!(sell_value(&base, bought), 1600);
+        assert_eq!(money, 0);
+        let next = find(CatKind::Bomb, 1, 2).unwrap().cost;
+        assert_eq!(buy(&base, &mut bought, 1, &mut money), Err(BuyError::NotEnoughMoney { need: next }));
+        assert_eq!(sell_value(&base, bought), ((base.cost + first) as f32 * SELL_RATE).round() as u32);
     }
 }

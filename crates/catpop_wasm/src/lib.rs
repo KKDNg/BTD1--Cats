@@ -6,7 +6,6 @@
 
 use std::cell::RefCell;
 
-use catpop_core::upgrade::all_upgrades;
 use catpop_core::{BloonTier, CatKind, Event, Game, GridPos, Phase, ProjectileKind};
 
 thread_local! {
@@ -168,7 +167,7 @@ pub extern "C" fn cat_at(x: i32, y: i32) -> i32 {
     with(|g| g.cat_at(GridPos::new(x, y)).map_or(0, |i| i as i32))
 }
 
-/// Cats as [id, kind, tile_x, tile_y, aim, slot1, slot2, range, cooldown_frac] each.
+/// Cats as [id, kind, tile_x, tile_y, aim, path1_tier, path2_tier, range, cooldown_frac] each.
 #[unsafe(no_mangle)]
 pub extern "C" fn cats() -> u32 {
     let v = with(|g| {
@@ -181,8 +180,8 @@ pub extern "C" fn cats() -> u32 {
                 c.cat.at.x as f32,
                 c.cat.at.y as f32,
                 c.aim,
-                c.bought.slot1 as i32 as f32,
-                c.bought.slot2 as i32 as f32,
+                c.bought.p1 as f32,
+                c.bought.p2 as f32,
                 eff.range_cells,
                 (c.cat.cooldown / eff.attack_interval_s.max(1e-3)).min(1.0),
             ]);
@@ -192,18 +191,17 @@ pub extern "C" fn cats() -> u32 {
     put_floats(v)
 }
 
-/// Upgrade info as "name\neffect\ncost\nname\neffect\ncost" (empty if none).
+/// Upgrade info as lines "name\neffect\ncost" for path 1 tiers 1-3, then
+/// path 2 tiers 1-3 (18 lines).
 #[unsafe(no_mangle)]
 pub extern "C" fn upgrade_info(k: i32) -> u32 {
     let mut parts = Vec::new();
     if let Some(k) = kind(k) {
-        if k.stats().upgradable {
-            let ups = all_upgrades();
-            for slot in [1u8, 2] {
-                if let Some(u) = ups.iter().find(|u| u.kind == k && u.slot == slot) {
-                    parts.push(u.name.clone());
-                    parts.push(u.describe());
-                    parts.push(u.cost.to_string());
+        for path in 1..=2u8 {
+            for tier in 1..=3u8 {
+                match catpop_core::upgrade::find(k, path, tier) {
+                    Some(u) => parts.extend([u.name.clone(), u.describe(), u.cost.to_string()]),
+                    None => parts.extend([String::new(), String::new(), "0".into()]),
                 }
             }
         }
@@ -211,9 +209,10 @@ pub extern "C" fn upgrade_info(k: i32) -> u32 {
     put_text(parts.join("\n"))
 }
 
+/// Buy the next tier on path 1 or 2.
 #[unsafe(no_mangle)]
-pub extern "C" fn upgrade(id: i32, slot: i32) -> i32 {
-    with(|g| g.upgrade(id as u32, slot as u8).is_ok() as i32)
+pub extern "C" fn upgrade(id: i32, path: i32) -> i32 {
+    with(|g| g.upgrade(id as u32, path as u8).is_ok() as i32)
 }
 
 #[unsafe(no_mangle)]
@@ -259,6 +258,10 @@ pub extern "C" fn projectiles() -> u32 {
                 ProjectileKind::Fur => 2.0,
                 ProjectileKind::Bomb => 3.0,
                 ProjectileKind::Bullet => 4.0,
+                ProjectileKind::Laser => 5.0,
+                ProjectileKind::Spark => 6.0,
+                ProjectileKind::Rocket => 7.0,
+                ProjectileKind::Peck => 8.0,
             };
             out.extend([k, p.x, p.y, p.dx, p.dy, p.bomb_progress()]);
         }
@@ -270,7 +273,7 @@ pub extern "C" fn projectiles() -> u32 {
 /// Events since the last call, 4 floats each: [type, a, b, c].
 /// 1 round_started(round), 2 round_cleared(round, bonus), 3 attacked(cat, kind),
 /// 4 popped(x, y, tier), 5 froze(x, y, r), 6 blast(x, y, r),
-/// 7 escaped(tier, lives), 8 won, 9 lost.
+/// 7 escaped(tier, lives), 8 won, 9 lost, 10 hiss(x, y, r), 11 honk(cat).
 #[unsafe(no_mangle)]
 pub extern "C" fn take_events() -> u32 {
     let v = with(|g| {
@@ -286,6 +289,8 @@ pub extern "C" fn take_events() -> u32 {
                 Event::Escaped { tier, lives_lost } => [7.0, tier_index(tier), lives_lost as f32, 0.0],
                 Event::Won => [8.0, 0.0, 0.0, 0.0],
                 Event::Lost => [9.0, 0.0, 0.0, 0.0],
+                Event::Hiss { x, y, radius } => [10.0, x, y, radius],
+                Event::Honk { cat } => [11.0, cat as f32, 0.0, 0.0],
             });
         }
         out

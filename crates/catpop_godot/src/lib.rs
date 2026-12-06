@@ -2,7 +2,6 @@
 //! drives. All game rules live in `catpop_core`; this file only converts
 //! data to and from Godot types.
 
-use catpop_core::upgrade::all_upgrades;
 use catpop_core::{BloonTier, CatKind, Event, Game, GridPos, Phase, ProjectileKind};
 use godot::prelude::*;
 
@@ -183,7 +182,7 @@ impl CatGame {
         self.game.cat_at(GridPos::new(x as i32, y as i32)).map_or(0, |i| i as i64)
     }
 
-    /// Placed cats as [id, kind, tile_x, tile_y, aim, slot1, slot2, range, cooldown_frac] per cat.
+    /// Placed cats as [id, kind, tile_x, tile_y, aim, path1_tier, path2_tier, range, cooldown_frac] per cat.
     #[func]
     fn cats(&self) -> PackedFloat32Array {
         let mut out = PackedFloat32Array::new();
@@ -195,36 +194,36 @@ impl CatGame {
             out.push(c.cat.at.x as f32);
             out.push(c.cat.at.y as f32);
             out.push(c.aim);
-            out.push(c.bought.slot1 as i32 as f32);
-            out.push(c.bought.slot2 as i32 as f32);
+            out.push(c.bought.p1 as f32);
+            out.push(c.bought.p2 as f32);
             out.push(eff.range_cells);
             out.push(if base > 0.0 { (c.cat.cooldown / eff.attack_interval_s.max(1e-3)).min(1.0) } else { 0.0 });
         }
         out
     }
 
-    /// Upgrade info for a cat kind: [name1, effect1, cost1, name2, effect2, cost2].
+    /// Upgrade info for a cat kind: [name, effect, cost] for path 1 tiers
+    /// 1-3, then path 2 tiers 1-3 (18 strings).
     #[func]
     fn upgrade_info(&self, k: i64) -> PackedStringArray {
         let mut out = PackedStringArray::new();
         let Some(k) = kind(k) else { return out };
-        if !k.stats().upgradable {
-            return out;
-        }
-        let ups = all_upgrades();
-        for slot in [1u8, 2] {
-            if let Some(u) = ups.iter().find(|u| u.kind == k && u.slot == slot) {
-                out.push(&GString::from(u.name.as_str()));
-                out.push(&GString::from(u.describe().as_str()));
-                out.push(&GString::from(u.cost.to_string().as_str()));
+        for path in 1..=2u8 {
+            for tier in 1..=3u8 {
+                let (n, d, c) = catpop_core::upgrade::find(k, path, tier)
+                    .map_or((String::new(), String::new(), 0), |u| (u.name.clone(), u.describe(), u.cost));
+                out.push(&GString::from(n.as_str()));
+                out.push(&GString::from(d.as_str()));
+                out.push(&GString::from(c.to_string().as_str()));
             }
         }
         out
     }
 
+    /// Buy the next tier on path 1 or 2.
     #[func]
-    fn upgrade(&mut self, id: i64, slot: i64) -> bool {
-        self.game.upgrade(id as u32, slot as u8).is_ok()
+    fn upgrade(&mut self, id: i64, path: i64) -> bool {
+        self.game.upgrade(id as u32, path as u8).is_ok()
     }
 
     #[func]
@@ -274,6 +273,10 @@ impl CatGame {
                 ProjectileKind::Fur => 2.0,
                 ProjectileKind::Bomb => 3.0,
                 ProjectileKind::Bullet => 4.0,
+                ProjectileKind::Laser => 5.0,
+                ProjectileKind::Spark => 6.0,
+                ProjectileKind::Rocket => 7.0,
+                ProjectileKind::Peck => 8.0,
             });
             out.push(p.x);
             out.push(p.y);
@@ -309,6 +312,10 @@ impl CatGame {
                 Event::Blast { x, y, radius } => vdict! {
                     "type" => "blast", "x" => x, "y" => y, "radius" => radius,
                 },
+                Event::Hiss { x, y, radius } => vdict! {
+                    "type" => "hiss", "x" => x, "y" => y, "radius" => radius,
+                },
+                Event::Honk { cat } => vdict! { "type" => "honk", "cat" => cat as i64 },
                 Event::Escaped { tier, lives_lost } => vdict! {
                     "type" => "escaped", "tier" => tier_index(tier), "lives_lost" => lives_lost as i64,
                 },

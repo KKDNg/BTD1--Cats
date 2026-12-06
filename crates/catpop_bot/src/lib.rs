@@ -72,14 +72,21 @@ impl Bot {
 
     /// Bloons popped per second if there were always targets.
     fn power(kind: CatKind, e: &Effective) -> f32 {
+        use catpop_core::Special as S;
+        let d = e.damage as f32;
         let per_attack = match kind {
-            CatKind::Dart | CatKind::Super => e.pierce as f32,
+            CatKind::Dart => e.pierce as f32 * d * if e.special(S::TripleDarts) { 2.5 } else { 1.0 },
+            CatKind::Super if e.special(S::SuperWoodpecker) => d * 0.025f32.recip() * e.attack_interval_s,
+            CatKind::Super => e.pierce as f32 * d,
             // 8 fur spikes, but only a few point at the track
-            CatKind::Tack => 8.0 * e.pierce as f32 * 0.35,
+            CatKind::Tack if e.special(S::HissyFit) => 6.0 * d,
+            CatKind::Tack => 8.0 * e.pierce as f32 * d * 0.35 * if e.special(S::ScaredyCat) { 2.0 } else { 1.0 },
             // a blast catches a few bloons, more with a bigger blast
-            CatKind::Bomb => 3.0 * (e.blast_radius.unwrap_or(1.5) / 1.5).powi(2),
+            CatKind::Bomb => {
+                3.0 * d * (e.blast_radius.unwrap_or(1.5) / 1.5).powi(2) * if e.special(S::Fireworks) { 1.6 } else { 1.0 }
+            }
             CatKind::Ice => 0.0,
-            CatKind::Sniper => e.damage as f32,
+            CatKind::Sniper => d,
         };
         per_attack / e.attack_interval_s
     }
@@ -129,14 +136,15 @@ impl Bot {
                 continue;
             }
             for slot in 1..=2u8 {
-                if c.bought.has(slot) {
+                if c.bought.blocked(slot).is_some() {
                     continue;
                 }
-                let Some(up) = upgrade::upgrades().iter().find(|u| u.kind == c.cat.kind && u.slot == slot) else {
+                let next = c.bought.tier(slot) + 1;
+                let Some(up) = upgrade::find(c.cat.kind, slot, next) else {
                     continue;
                 };
                 let mut after = c.bought;
-                if slot == 1 { after.slot1 = true } else { after.slot2 = true }
+                if slot == 1 { after.p1 = next } else { after.p2 = next }
                 let centre = c.cat.centre();
                 let gain = self.worth(c.cat.kind, &effective(&base, after), centre)
                     - self.worth(c.cat.kind, &effective(&base, c.bought), centre);

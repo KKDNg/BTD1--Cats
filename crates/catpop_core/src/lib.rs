@@ -12,7 +12,7 @@ pub mod upgrade;
 pub use bloon::{Bloon, BloonTier, Moved, Popped};
 pub use map::{Cell, GridPos, Map, MapError};
 pub use tower::{can_hit, can_place, can_pop_frozen, Cat, CatKind, CatStats, PlaceError};
-pub use upgrade::{Bought, BuyError, Effective, Upgrade};
+pub use upgrade::{Bought, BuyError, Effective, Special, Upgrade};
 pub use settings::{Settings, SETTINGS};
 pub use game::{Event, Game, Phase, PlacedCat, Projectile, ProjectileKind, DT};
 pub use rounds::{all_rounds, parse_rounds, Group, Round};

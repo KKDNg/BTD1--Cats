@@ -180,6 +180,12 @@ pub struct Bloon {
     pub lowest: BloonTier,
     /// Hits left before the current tier pops (Ceramic 10, Fish Blimp 200).
     pub hp: u32,
+    /// Seconds of half speed left (the Ice Cat's Permafrost). Counts down
+    /// only while the bloon moves.
+    pub slow: f32,
+    /// Frozen by an Ice Cat with Shatter: popping it while frozen pops the
+    /// bloons around it too.
+    pub shatter: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,7 +207,7 @@ pub enum Popped {
 
 impl Bloon {
     pub fn new(id: u32, tier: BloonTier) -> Self {
-        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits() }
+        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits(), slow: 0.0, shatter: false }
     }
 
     pub fn new_regrow(id: u32, tier: BloonTier) -> Self {
@@ -240,7 +246,9 @@ impl Bloon {
     }
 
     pub fn advance(&mut self, dt: f32, map: &Map) -> Moved {
-        self.distance += self.tier.speed() * dt;
+        let speed = if self.slow > 0.0 { 0.5 } else { 1.0 } * self.tier.speed();
+        self.slow = (self.slow - dt).max(0.0);
+        self.distance += speed * dt;
         if self.distance >= map.route_length() {
             Moved::Escaped
         } else {
@@ -278,6 +286,8 @@ impl Bloon {
             regrow_t: 0.0,
             lowest: self.lowest.min(tier),
             hp: tier.hits(),
+            slow: self.slow,
+            shatter: self.shatter,
         }
     }
 

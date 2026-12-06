@@ -30,6 +30,8 @@ const RAINBOW_TIER := 9
 const CERAMIC_TIER := 10
 const FISH_TIER := 11
 const SNIPER := 5
+const COOKIE_CAP := preload("res://art/cookie_cap.png")   # Sniper Cookie, path 1 tier 3
+const COOKIE_BOW := preload("res://art/cookie_bow.png")   # Sniper Cookie, path 2 tier 3
 const STRIP_MAX := 46.0   # tallest the note strip under the map gets
 const WHOLE_MAP := 50.0   # a range this big means "anywhere": no range circle
 const GOOSE_WHITE := Color("#FAFAF7")
@@ -122,8 +124,6 @@ func _handle_events() -> void:
 					4:
 						swing[id] = 1.0
 						which_arm[id] = 1 - which_arm.get(id, 0)
-						if randf() < 0.004:   # now and then (it attacks 20 times a second)
-							mood[id] = ["honk", 0.7]
 					1:
 						mood[id] = ["scared", 0.45]
 					2:
@@ -135,8 +135,12 @@ func _handle_events() -> void:
 				_fx("frost", Vector2(e["x"], e["y"]) * CELL_PX, e["radius"] * CELL_PX, 0.45, Color("#B5D4F4"))
 			"blast":
 				_fx("blast", Vector2(e["x"], e["y"]) * CELL_PX, e["radius"] * CELL_PX, 0.35, Color("#EF9F27"))
+			"hiss":
+				_fx("hiss", Vector2(e["x"], e["y"]) * CELL_PX, e["radius"] * CELL_PX, 0.4, Color("#E24B4A"))
+			"honk":
+				mood[int(e["cat"])] = ["honk", 0.8]
 			"won":
-				banner = "You won! All 50 rounds cleared"
+				banner = "You won! All %d rounds cleared" % game.total_rounds()
 				banner_t = 999.0
 			"lost":
 				banner = "Out of lives"
@@ -430,12 +434,43 @@ func _draw_map() -> void:
 		draw_line(cp(Vector2(0, y)), cp(Vector2(w, y)), gc, 1.4 if strong else 1.0)
 
 
+func _draw_art(tex: Texture2D, c: Vector2, s: float) -> void:
+	# A picture standing on the cat's 2x2 tile, about 46 px tall at scale 1.
+	var h := 46.0 * s
+	var w := h * tex.get_width() / tex.get_height()
+	draw_texture_rect(tex, Rect2(c - Vector2(w / 2.0, h * 0.55), Vector2(w, h)), false)
+
+
+func _draw_woodpecker(c: Vector2, s: float, aim: float, sw: float) -> void:
+	# Super Woodpecker: a red-crested woodpecker in the Super Cat's cape,
+	# beak jabbing towards its target.
+	var f := -1.0 if cos(aim) < 0.0 else 1.0
+	var P := func(x: float, y: float) -> Vector2: return c + Vector2(x * f, y) * s
+	draw_colored_polygon(PackedVector2Array([P.call(-11, 0), P.call(9, 0), P.call(14, 22), P.call(-14, 22)]), Color("#E24B4A"))
+	# tail feathers and body
+	draw_colored_polygon(PackedVector2Array([P.call(-9, 10), P.call(-17, 22), P.call(-11, 22), P.call(-5, 14)]), Color("#2C2C2A"))
+	_ellipse(P.call(-1, 10), Vector2(9, 11) * s, Color("#2C2C2A"))
+	_ellipse(P.call(2, 12), Vector2(5, 8) * s, Color("#F1EFE8"))
+	for k in 3:   # white wing bars
+		draw_line(P.call(-7, 6 + k * 4), P.call(-3, 6 + k * 4), Color("#F1EFE8"), 1.6 * s)
+	# head with a red crest
+	_ellipse(P.call(3, -7), Vector2(7, 7) * s, Color("#2C2C2A"))
+	draw_colored_polygon(PackedVector2Array([P.call(-2, -11), P.call(1, -19), P.call(7, -16), P.call(8, -10)]), Color("#E24B4A"))
+	_ellipse(P.call(5, -5), Vector2(3.5, 2.5) * s, Color("#F1EFE8"))
+	draw_circle(P.call(6, -8), 1.4 * s, Color.WHITE)
+	draw_circle(P.call(6.3, -8), 0.8 * s, INK)
+	# beak: longer when mid-peck
+	var reach := 8.0 + (5.0 * absf(sin(Time.get_ticks_msec() / 25.0)) if sw > 0.5 else 0.0)
+	draw_colored_polygon(PackedVector2Array([P.call(9, -8.5), P.call(9 + reach, -6.5), P.call(9, -5)]), Color("#888780"))
+	_star(P.call(-1, 14), 3.0 * s, Color("#FAC775"))
+
+
 func _full_name(k: int) -> String:
 	return "Sniper Cookie" if k == SNIPER else "%s Cat" % KIND_NAMES[k]
 
 
 func _draw_cookie(c: Vector2, s: float, m: String) -> void:
-	# The Sniper Cookie: a chocolate-chip cookie with a green headband.
+	# The Sniper Cookie: a plain chocolate-chip cookie.
 	var k := SNIPER
 	var pts := PackedVector2Array()
 	for i in 24:   # a slightly bumpy edge, like a real cookie
@@ -448,19 +483,9 @@ func _draw_cookie(c: Vector2, s: float, m: String) -> void:
 	_ellipse(c + Vector2(-3, -3) * s, Vector2(9, 7) * s, INNER[k])
 	for chip in [Vector2(-9, 4), Vector2(8, 6), Vector2(1, 10), Vector2(10, -4), Vector2(-10, -5), Vector2(-3, 7)]:
 		_ellipse(c + chip * s, Vector2(2.1, 1.7) * s, Color("#4A2A12"))
-	# headband
-	draw_line(c + Vector2(-13.5, -7) * s, c + Vector2(13.5, -7) * s, Color("#3B6D11"), 3.2 * s)
-	draw_line(c + Vector2(13, -7) * s, c + Vector2(18, -3) * s, Color("#3B6D11"), 2.0 * s)
-	draw_line(c + Vector2(13, -7) * s, c + Vector2(17, -10) * s, Color("#3B6D11"), 2.0 * s)
-	# face
+	# a plain cookie: just two dot eyes (the tier 3 upgrades give it a look)
 	for side in [-1.0, 1.0]:
-		if m == "scared":
-			draw_circle(c + Vector2(5 * side, -1) * s, 3.4 * s, Color.WHITE)
-			draw_circle(c + Vector2(5 * side, -1) * s, 1.4 * s, INK)
-		else:
-			draw_circle(c + Vector2(5 * side, -1) * s, 2.1 * s, INK)
-			draw_circle(c + Vector2(5 * side + 0.7, -1.8) * s, 0.7 * s, Color.WHITE)
-	draw_arc(c + Vector2(0, 3) * s, 3.0 * s, 0.3, PI - 0.3, 10, INK, 1.2 * s)
+		draw_circle(c + Vector2(4.5 * side, -1) * s, 1.6 * s, INK)
 
 
 func _draw_rifle(c: Vector2, aim: float, s: float, sw: float) -> void:
@@ -599,15 +624,25 @@ func _draw_cats() -> void:
 		var m := ""
 		if mood.has(id):
 			m = mood[id][0]
-		var goose := k == 4 and cats[i + 5] > 0.5   # Super Cat with its upgrade
+		var p1 := int(cats[i + 5])
+		var p2 := int(cats[i + 6])
+		var goose := k == 4 and p1 >= 3        # Super Cat, path 1 tier 3
+		var woodpecker := k == 4 and p2 >= 3   # Super Cat, path 2 tier 3
 		if goose:
 			_draw_goose(centre, s, aim)
+		elif woodpecker:
+			_draw_woodpecker(centre, s, aim, swing.get(id, 0.0))
+		elif k == SNIPER and (p1 >= 3 or p2 >= 3):
+			# tier 3 Sniper Cookies become the cap (path 1) or bow (path 2) cookie
+			_draw_art(COOKIE_CAP if p1 >= 3 else COOKIE_BOW, centre, s)
 		else:
 			_draw_cat_face(centre, s, k, m)
 		var sw: float = swing.get(id, 0.0)
 		if k == 0 or k == 3:
 			var item := "" if sw > 0.4 else ("dart" if k == 0 else "bomb")
 			_draw_arm(centre + Vector2(7, 6) * s, aim - sw * 1.3, s, k, item)
+		elif woodpecker:
+			pass
 		elif k == 4:
 			var a: int = which_arm.get(id, 0)
 			_draw_arm(centre + Vector2(-7, 6) * s, aim - (sw * 1.1 if a == 0 else 0.0), s, k, "" if (a == 0 and sw > 0.4) else "star", goose)
@@ -736,6 +771,26 @@ func _draw_projectiles() -> void:
 			2:
 				var n := Vector2(-dir.y, dir.x) * 3.0 * map_scale
 				draw_colored_polygon(PackedVector2Array([pos + dir * 6 * map_scale, pos - dir * 4 * map_scale + n, pos - dir * 4 * map_scale - n]), FUR[1])
+			5:
+				# Laser Eyes: a short red bolt
+				draw_line(pos - dir * 12 * map_scale, pos, Color("#E24B4A"), 3.0 * map_scale)
+				draw_line(pos - dir * 12 * map_scale, pos, Color("#FBEAF0"), 1.2 * map_scale)
+			6:
+				# Fireworks spark
+				draw_line(pos - dir * 5 * map_scale, pos, Color("#FAC775"), 2.0 * map_scale)
+				draw_circle(pos, 1.8 * map_scale, Color("#EF9F27"))
+			7:
+				# Rocket Paws: a little rocket with a flame
+				var n := Vector2(-dir.y, dir.x) * 3.0 * map_scale
+				draw_colored_polygon(PackedVector2Array([pos - dir * 9 * map_scale, pos - dir * 14 * map_scale + n, pos - dir * 14 * map_scale - n]), Color("#EF9F27"))
+				draw_line(pos - dir * 9 * map_scale, pos + dir * 3 * map_scale, INK, 5.0 * map_scale)
+				draw_circle(pos + dir * 3 * map_scale, 2.5 * map_scale, Color("#E24B4A"))
+			8:
+				# Super Woodpecker peck: a little burst on the bloon
+				var f: float = p[i + 5]
+				for a in 4:
+					var v := Vector2(cos(a * PI / 2 + 0.6), sin(a * PI / 2 + 0.6)) * (3.0 + 5.0 * f) * map_scale
+					draw_line(pos + v * 0.5, pos + v, Color("#FAC775", 1.0 - f), 1.6)
 			4:
 				# Sniper Cookie tracer: from the cookie (dx, dy) to the bloon
 				var f: float = p[i + 5]
@@ -763,6 +818,15 @@ func _draw_effects() -> void:
 			"blast":
 				draw_circle(pos, max(4.0, f[2] * map_scale * t), Color(col, 0.5 * (1.0 - t)))
 				draw_arc(pos, max(4.0, f[2] * map_scale * t), 0, TAU, 32, Color("#D85A30", 1.0 - t), 2.0)
+			"hiss":
+				# Hissy Fit: a jagged red-orange ring bursting out of the cat
+				var rr: float = f[2] * map_scale * (0.3 + 0.7 * t)
+				draw_circle(pos, rr, Color("#EF9F27", 0.25 * (1.0 - t)))
+				var pts := PackedVector2Array()
+				for i in 25:
+					var a := TAU * i / 24.0
+					pts.append(pos + Vector2(cos(a), sin(a)) * rr * (1.0 if i % 2 else 0.86))
+				draw_polyline(pts, Color(col, 1.0 - t), 2.5)
 
 
 func _draw_placing() -> void:
@@ -989,44 +1053,58 @@ func _draw_card() -> void:
 		return
 	var k := int(cats[idx + 1])
 	var centre := cp(Vector2(cats[idx + 2], cats[idx + 3]) + Vector2(1, 1))
-	var info: PackedStringArray = game.upgrade_info(k)
-	var rows := info.size() / 3
-	var ch := 50.0 + rows * 50.0 + 46.0
+	var info: PackedStringArray = game.upgrade_info(k)   # [name, blurb, cost] x 3 tiers x 2 paths
+	var cw := 284.0
+	var ch := 50.0 + 2 * 56.0 + 46.0
 	var pos := centre + Vector2(30, -40)
-	if pos.x + 214 > W - RAIL_R - 4:
-		pos.x = centre.x - 30 - 214
+	if pos.x + cw > W - RAIL_R - 4:
+		pos.x = centre.x - 30 - cw
+	pos.x = maxf(pos.x, RAIL_L + 4.0)
 	pos.y = clamp(pos.y, 4.0, H - ch - 4.0)
-	var card := Rect2(pos, Vector2(214, ch))
+	var card := Rect2(pos, Vector2(cw, ch))
 	_box(card, Color.WHITE, DARK[k], 2.0)
 	hits.append([card, "noop", null])
 	_draw_cat_face(pos + Vector2(20, 24), 0.7, k, "")
 	_text(pos + Vector2(40, 30), _full_name(k), 17, INK)
-	var close := Rect2(pos + Vector2(170, 6), Vector2(36, 36))
+	var close := Rect2(pos + Vector2(cw - 44, 6), Vector2(36, 36))
 	_box(close, Color.WHITE, Color("#D3D1C7"))
 	draw_line(close.get_center() + Vector2(-6, -6), close.get_center() + Vector2(6, 6), Color("#444441"), 2.2)
 	draw_line(close.get_center() + Vector2(6, -6), close.get_center() + Vector2(-6, 6), Color("#444441"), 2.2)
 	hits.push_front([close, "close_card", null])
 	var y := pos.y + 48
-	for slot in rows:
-		var bought := cats[idx + 5 + slot] > 0.5
-		var cost := int(info[slot * 3 + 2])
-		var r := Rect2(Vector2(pos.x + 8, y), Vector2(198, 44))
-		if bought:
+	var rw := cw - 16.0
+	for p in 2:
+		var tier := int(cats[idx + 5 + p])
+		var other := int(cats[idx + 6 - p])
+		var shown := mini(tier + 1, 3)          # the next tier, or 3 when maxed
+		var o := (p * 3 + shown - 1) * 3
+		var r := Rect2(Vector2(pos.x + 8, y), Vector2(rw, 50))
+		var maxed := tier >= 3
+		var locked := not maxed and tier == 2 and other == 3
+		var cost := int(info[o + 2])
+		var afford: bool = game.money() >= cost
+		if maxed:
 			_box(r, Color("#E1F5EE"), Color("#5DCAA5"))
-			_text(r.position + Vector2(8, 18), info[slot * 3], 14, Color("#085041"))
-			_text(r.position + Vector2(8, 35), info[slot * 3 + 1], 12, Color("#0F6E56"))
-			_text(r.position + Vector2(0, 27), "Bought", 13, Color("#0F6E56"), HORIZONTAL_ALIGNMENT_RIGHT, 190)
+		elif locked:
+			_box(r, Color("#F1EFE8"), Color("#D3D1C7"))
 		else:
-			var afford: bool = game.money() >= cost
 			_box(r, Color.WHITE, GREEN if afford else Color("#D3D1C7"), 2.0)
-			_text(r.position + Vector2(8, 18), info[slot * 3], 14, INK)
-			_text(r.position + Vector2(8, 35), info[slot * 3 + 1], 12, Color("#5F5E5A"))
-			_text(r.position + Vector2(0, 27), _fmt(cost), 15, Color("#3B6D11") if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_RIGHT, 190)
-			hits.push_front([r, "upgrade", slot + 1])
-		y += 50
-	var sell := Rect2(Vector2(pos.x + 8, y), Vector2(198, 38))
+		var ink := Color("#085041") if maxed else (Color("#888780") if locked else INK)
+		_text(r.position + Vector2(8, 19), info[o], 14, ink)
+		_text(r.position + Vector2(8, 38), info[o + 1], 11, Color("#5F5E5A") if not maxed else Color("#0F6E56"))
+		var label := "Maxed" if maxed else ("Locked" if locked else _fmt(cost))
+		var lc := Color("#0F6E56") if maxed else (Color("#888780") if locked or not afford else Color("#3B6D11"))
+		_text(r.position + Vector2(0, 19), label, 14, lc, HORIZONTAL_ALIGNMENT_RIGHT, rw - 8)
+		# tier pips: filled for each tier bought on this path
+		for t in 3:
+			var pc := r.position + Vector2(rw - 40 + t * 13, 36)
+			draw_circle(pc, 4.5, DARK[k] if t < tier else Color("#D3D1C7"))
+		if not maxed and not locked:
+			hits.push_front([r, "upgrade", p + 1])
+		y += 56
+	var sell := Rect2(Vector2(pos.x + 8, y), Vector2(rw, 38))
 	_box(sell, Color("#FCEBEB"), Color("#E24B4A"))
-	_text(sell.position + Vector2(0, 25), "Sell for %s" % _fmt(game.sell_value(selected)), 14, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, 198)
+	_text(sell.position + Vector2(0, 25), "Sell for %s" % _fmt(game.sell_value(selected)), 14, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, rw)
 	hits.push_front([sell, "sell", null])
 
 
