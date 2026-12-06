@@ -17,7 +17,7 @@ canvas{display:block;margin:0 auto}
 // Web front end for BTD1--Cats. Game rules run in Rust (catpop.wasm);
 // this file only draws state and forwards taps, like godot/main.gd.
 "use strict";
-const W = 844, H = 390, RAIL_L = 150, RAIL_R = 200, SAFE = 52, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
+const W = 844, H = 390, RAIL_L = 116, RAIL_R = 200, SAFE = 52, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
 const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super","Sniper","Yarn","Whip"];
 const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1","#D9A05B","#CECBF6","#E8D5B5"];
 const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534AB7","#8A6A3E"];
@@ -621,8 +621,8 @@ function drawRound() {
     txt("Press ▶ to start", cx, top + ch - 16, 13, "#5F5E5A", "center", 500);
   }
   ctx.globalAlpha = 1;
-  txt("Round", bx, py + 13 * s, Math.round(13 * s), "#5F5E5A", "center");
-  txt(`${String(G.round()).padStart(2, "0")} / ${G.total_rounds()}`, bx, py + 38 * s, Math.round(24 * s), INK, "center", 700);
+  txt("Round", bx, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
+  txt(`${String(G.round()).padStart(2, "0")} / ${G.total_rounds()}`, bx, py + 36 * s, Math.round(19 * s), INK, "center", 700);
   ctx.globalAlpha = 1;
 }
 
@@ -652,13 +652,21 @@ function drawBar() {
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, RAIL_L, H); ctx.fillRect(W - RAIL_R, 0, RAIL_R, H);
   line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
   const rw = RAIL_R - SAFE - 8, lx = SAFE;
-  txt("Upcoming:", lx, 96, 16, "#5F5E5A", "left");
+  const lw = RAIL_L - SAFE - 4;   // room for the left rail's contents
+  txt("Upcoming", lx, 96, 12, "#5F5E5A", "left");
   const up = floats(G.upcoming());
   // rounds with many groups (the rainbow round has 7) squeeze to fit
   const n = Math.max(1, up.length / 2), step = Math.min(54, (H - 128 - 6) / n);
-  const br = Math.min(14, step * 0.36), fs = Math.floor(Math.min(20, step * 0.5));
+  const br = Math.min(11, step * 0.32);
   let y = 128 - (14 - br);
-  for (let i = 0; i < up.length; i += 2) { bloon(lx + 18, y, br * (up[i] % 16 === FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16); txt("×" + up[i+1], lx + 42, y + fs * 0.4, fs, "#444441", "left", 700); y += step; }
+  for (let i = 0; i < up.length; i += 2) {
+    bloon(lx + 11, y, br * (up[i] % 16 === FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
+    // the count shrinks to fit the narrow rail
+    const label = "×" + up[i+1]; let fs = Math.floor(Math.min(17, step * 0.45));
+    ctx.font = `700 ${fs}px system-ui, sans-serif`;
+    while (fs > 9 && ctx.measureText(label).width > lw - 26) { fs--; ctx.font = `700 ${fs}px system-ui, sans-serif`; }
+    txt(label, lx + 25, y + fs * 0.4, fs, "#444441", "left", 700); y += step;
+  }
   const rx = W - RAIL_R + 8;
   ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
   txt(fmt(G.money()), rx + rw, 31, 24, "#633806", "right", 700);

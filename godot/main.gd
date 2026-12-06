@@ -6,7 +6,7 @@ extends Node2D
 # ---------------------------------------------------------------- layout
 const W := 844.0
 const H := 390.0
-const RAIL_L := 150.0            # left rail (upcoming bloons)
+const RAIL_L := 116.0            # left rail (round and upcoming bloons)
 const RAIL_R := 200.0            # right rail (money, lives, buttons, shop)
 const LIFT := 56.0               # while dragging, the cat floats this far above the finger
 const TAP_RADIUS := 24.0         # taps this close to a cat select it (about Apple's 44 pt target)
@@ -977,18 +977,23 @@ func _draw_bar() -> void:
 	var rw := RAIL_R - SAFE - 8.0
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE
-	_text(Vector2(lx, 96), "Upcoming:", 16, Color("#5F5E5A"))
+	var lw := RAIL_L - SAFE - 4.0   # room for the left rail's contents
+	_text(Vector2(lx, 96), "Upcoming", 12, Color("#5F5E5A"))
 	var up: PackedInt32Array = game.upcoming()
 	# rounds with many groups (the rainbow round has 7) squeeze to fit
 	var n := maxi(1, up.size() / 2)
 	var step := minf(54.0, (H - 128.0 - 6.0) / n)
-	var br := minf(14.0, step * 0.36)
-	var fs := int(minf(20.0, step * 0.5))
+	var br := minf(11.0, step * 0.32)
 	var y := 128.0 - (14.0 - br)
 	for i in range(0, up.size(), 2):
 		var t: int = up[i] % 16
-		_draw_bloon(Vector2(lx + 18, y), br * (0.5 if t == FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
-		_text(Vector2(lx + 42, y + fs * 0.4), "×%d" % up[i + 1], fs, Color("#444441"))
+		_draw_bloon(Vector2(lx + 11, y), br * (0.5 if t == FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
+		# the count shrinks to fit the narrow rail
+		var label := "×%d" % up[i + 1]
+		var fs := int(minf(17.0, step * 0.45))
+		while fs > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > lw - 26.0:
+			fs -= 1
+		_text(Vector2(lx + 25, y + fs * 0.4), label, fs, Color("#444441"))
 		y += step
 	# money and lives, stacked (right rail)
 	var rx := W - RAIL_R + 8.0
@@ -1058,8 +1063,8 @@ func _draw_round() -> void:
 		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var a := 1.0
-	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(13.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
-	_text(pos + Vector2(0, 38.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(24.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(12.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	_text(pos + Vector2(0, 36.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(19.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 
 
 func _draw_note() -> void:
