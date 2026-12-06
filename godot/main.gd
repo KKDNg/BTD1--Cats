@@ -6,8 +6,8 @@ extends Node2D
 # ---------------------------------------------------------------- layout
 const W := 844.0
 const H := 390.0
-const LEFT_W := 64.0             # left rail contents (round and upcoming bloons)
-const RIGHT_W := 148.0           # right rail contents (money, lives, buttons, shop)
+const LEFT_W := 76.0             # left rail contents (round and upcoming bloons)
+const RIGHT_W := 122.0           # right rail contents (money, lives, buttons, shop)
 # Side margins: only what the screen needs (a phone's camera cut-out),
 # worked out in _layout(). Each rail is its contents plus that margin.
 var SAFE_L := 8.0
@@ -419,6 +419,13 @@ func _ellipse(c: Vector2, r: Vector2, col: Color, outline := Color(0, 0, 0, 0), 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	draw_string(font, pos, s, align, width, size, col)
+
+
+func _fit(s: String, size: int, width: float) -> int:
+	# the biggest font size up to `size` at which `s` fits in `width`
+	while size > 9 and font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+		size -= 1
+	return size
 
 
 func _box(r: Rect2, fill: Color, border := Color(0, 0, 0, 0), bw := 1.0) -> void:
@@ -1015,9 +1022,9 @@ func _draw_bar() -> void:
 	draw_circle(Vector2(rx + 12, 22), 10.0, Color("#FAC775"))
 	draw_arc(Vector2(rx + 12, 22), 10.0, 0, TAU, 20, Color("#854F0B"), 2.0)
 	draw_arc(Vector2(rx + 12, 22), 5.0, 0, TAU, 16, Color("#854F0B"), 1.5)
-	_text(Vector2(rx + 30, 31), _fmt(game.money()), 24, Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 30)
+	_text(Vector2(rx + 26, 30), _fmt(game.money()), _fit(_fmt(game.money()), 20, rw - 26), Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 26)
 	_heart(Vector2(rx + 12, 52), 10.0)
-	_text(Vector2(rx + 30, 62), str(game.lives()), 24, Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 30)
+	_text(Vector2(rx + 26, 61), str(game.lives()), _fit(str(game.lives()), 20, rw - 26), Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 26)
 	# start/fast-forward and settings, side by side
 	var bw := (rw - 8.0) / 2.0
 	var pr := Rect2(Vector2(rx, 74), Vector2(bw, 48))
@@ -1079,7 +1086,7 @@ func _draw_round() -> void:
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var a := 1.0
 	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(12.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
-	_text(pos + Vector2(0, 36.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(17.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	_text(pos + Vector2(0, 36.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(16.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 
 
 func _draw_note() -> void:

@@ -21,8 +21,8 @@ const W = 844, H = 390, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
 // Side margins: only as much as the screen needs (a phone's camera cut-out
 // or rounded corners), worked out in resize(). The rails are their contents
 // plus that margin.
-let SAFE_L = 8, SAFE_R = 8, RAIL_L = 72, RAIL_R = 156;
-const LEFT_W = 64, RIGHT_W = 148;   // width of each rail's contents
+let SAFE_L = 8, SAFE_R = 8, RAIL_L = 84, RAIL_R = 130;
+const LEFT_W = 76, RIGHT_W = 122;   // width of each rail's contents
 const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super","Sniper","Yarn","Whip"];
 const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1","#D9A05B","#CECBF6","#E8D5B5"];
 const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534AB7","#8A6A3E"];
@@ -236,6 +236,12 @@ function poly(pts, fill, stroke, w) {
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = w || 1; ctx.stroke(); }
 }
 function line(x1, y1, x2, y2, col, w) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.stroke(); }
+// the biggest bold font size up to `size` at which `s` fits in `width`
+function fit(s, size, width) {
+  ctx.font = `700 ${size}px system-ui, sans-serif`;
+  while (size > 9 && ctx.measureText(s).width > width) { size--; ctx.font = `700 ${size}px system-ui, sans-serif`; }
+  return size;
+}
 function txt(s, x, y, size, col, align, weight) { ctx.font = `${weight || 600} ${size}px system-ui, sans-serif`; ctx.fillStyle = col; ctx.textAlign = align || "left"; ctx.textBaseline = "alphabetic"; ctx.fillText(s, x, y); }
 function box(x, y, w, h, fill, stroke, bw, r) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r ?? 8);
@@ -640,7 +646,7 @@ function drawRound() {
   }
   ctx.globalAlpha = 1;
   txt("Round", bx, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
-  txt(`${String(G.round()).padStart(2, "0")} / ${G.total_rounds()}`, bx, py + 36 * s, Math.round(17 * s), INK, "center", 700);
+  txt(`${String(G.round()).padStart(2, "0")} / ${G.total_rounds()}`, bx, py + 36 * s, Math.round(16 * s), INK, "center", 700);
   ctx.globalAlpha = 1;
 }
 
@@ -687,8 +693,8 @@ function drawBar() {
   }
   const rx = W - RAIL_R + 8;
   ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
-  txt(fmt(G.money()), rx + rw, 31, 24, "#633806", "right", 700);
-  heart(rx + 12, 52, 10); txt(String(G.lives()), rx + rw, 62, 24, "#791F1F", "right", 700);
+  txt(fmt(G.money()), rx + rw, 30, fit(fmt(G.money()), 20, rw - 26), "#633806", "right", 700);
+  heart(rx + 12, 52, 10); txt(String(G.lives()), rx + rw, 61, fit(String(G.lives()), 20, rw - 26), "#791F1F", "right", 700);
   const bw = (rw - 8) / 2, pr = [rx, 74, bw, 48], idle = G.phase() === 0;
   box(...pr, fast ? "#0F6E56" : GREEN, null, 1, 12);
   const pcx = pr[0] + bw / 2, pcy = pr[1] + 24;
