@@ -1000,7 +1000,7 @@ func _draw_bar() -> void:
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE_L
 	var lw := LEFT_W - 4.0   # room for the left rail's contents
-	_text(Vector2(lx, 96), "Upcoming", 12, Color("#5F5E5A"))
+	_text(Vector2(lx, 96), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, LEFT_W)
 	var up: PackedInt32Array = game.upcoming()
 	# rounds with many groups (the rainbow round has 7) squeeze to fit
 	var n := maxi(1, up.size() / 2)
@@ -1086,7 +1086,26 @@ func _draw_round() -> void:
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var a := 1.0
 	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(12.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
-	_text(pos + Vector2(0, 36.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(16.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	# "01 / 80": centred on the card; once it settles in the left panel the
+	# three parts line up over the Upcoming list (round over the bloon
+	# pictures, "/" over the "×", total over the counts).
+	var F := int(round(16.0 * s))
+	var pa := "%02d" % game.round()
+	var pc := str(game.total_rounds())
+	var wa := font.get_string_size(pa, HORIZONTAL_ALIGNMENT_LEFT, -1, F).x
+	var wb := font.get_string_size("/", HORIZONTAL_ALIGNMENT_LEFT, -1, F).x
+	var g := font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, F).x
+	var wc := font.get_string_size(pc, HORIZONTAL_ALIGNMENT_LEFT, -1, F).x
+	var mid := pos.x + box_w / 2.0
+	var start := mid - (wa + g + wb + g + wc) / 2.0
+	var wx := font.get_string_size("×", HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var ny := pos.y + 36.0 * s
+	var xa := lerpf(start + wa / 2.0, SAFE_L + 11.0, e) - wa / 2.0
+	var xb := lerpf(start + wa + g + wb / 2.0, SAFE_L + 25.0 + wx / 2.0, e) - wb / 2.0
+	var xc := lerpf(start + wa + g + wb + g, SAFE_L + 25.0 + wx, e)
+	_text(Vector2(xa, ny), pa, F, Color(INK, a))
+	_text(Vector2(xb, ny), "/", F, Color(INK, a))
+	_text(Vector2(xc, ny), pc, F, Color(INK, a))
 
 
 func _draw_note() -> void:

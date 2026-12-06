@@ -646,7 +646,18 @@ function drawRound() {
   }
   ctx.globalAlpha = 1;
   txt("Round", bx, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
-  txt(`${String(G.round()).padStart(2, "0")} / ${G.total_rounds()}`, bx, py + 36 * s, Math.round(16 * s), INK, "center", 700);
+  // "01 / 80": centred on the card; once it settles in the left panel the
+  // three parts line up over the Upcoming list (round over the bloon
+  // pictures, "/" over the "×", total over the counts).
+  const F = Math.round(16 * s), a = String(G.round()).padStart(2, "0"), b = "/", c = String(G.total_rounds());
+  ctx.font = `700 ${F}px system-ui, sans-serif`;
+  const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width, wc = ctx.measureText(c).width, g = ctx.measureText(" ").width;
+  const start = bx - (wa + g + wb + g + wc) / 2;
+  ctx.font = "700 17px system-ui, sans-serif"; const wx = ctx.measureText("×").width;
+  const L = (p, q) => p + (q - p) * e, y = py + 36 * s;
+  txt(a, L(start + wa / 2, SAFE_L + 11), y, F, INK, "center", 700);
+  txt(b, L(start + wa + g + wb / 2, SAFE_L + 25 + wx / 2), y, F, INK, "center", 700);
+  txt(c, L(start + wa + g + wb + g, SAFE_L + 25 + wx), y, F, INK, "left", 700);
   ctx.globalAlpha = 1;
 }
 
@@ -677,7 +688,7 @@ function drawBar() {
   line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
   const rw = RIGHT_W - 8, lx = SAFE_L;
   const lw = LEFT_W - 4;   // room for the left rail's contents
-  txt("Upcoming", lx, 96, 12, "#5F5E5A", "left");
+  txt("Upcoming", lx + LEFT_W / 2, 96, 12, "#5F5E5A", "center");
   const up = floats(G.upcoming());
   // rounds with many groups (the rainbow round has 7) squeeze to fit
   const n = Math.max(1, up.length / 2), step = Math.min(54, (H - 128 - 6) / n);
