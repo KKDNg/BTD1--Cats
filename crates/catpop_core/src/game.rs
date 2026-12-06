@@ -36,6 +36,15 @@ const HONK_RANGE: f32 = 3.0;
 const HONK_PUSH: f32 = 1.5;
 /// Super Woodpecker pecks this often, seconds.
 const PECK_INTERVAL_S: f32 = 0.025;
+/// Whip Cat: how far a crack's extra pierce reaches from the target, and
+/// how far each lightning jump goes, in cells.
+const WHIP_SPREAD: f32 = 1.0;
+const LIGHTNING_HOP: f32 = 2.5;
+/// Yarn Ball Cat boosts (BTD5 Monkey Village style; they don't stack).
+const YARN_RANGE: f32 = 1.10;
+const LONG_YARN_RANGE: f32 = 1.10 * 1.15;
+const ZOOMIES_SPEED: f32 = 1.15;
+const CATNIP_SPEED: f32 = 1.40;
 /// How close a projectile has to get to a bloon to hit it, in cells.
 const HIT_RADIUS: f32 = 0.6;
 
@@ -82,6 +91,10 @@ pub enum ProjectileKind {
     Rocket,
     /// Super Woodpecker: one peck (a flash at the bloon, like `Bullet`).
     Peck,
+    /// Whip Cat's crack: a flash from the cat (dx, dy) to the bloon (x, y).
+    Whip,
+    /// A lightning jump between two bloons: from (dx, dy) to (x, y).
+    Zap,
 }
 
 /// How long the Sniper Cookie's tracer line stays on screen.
@@ -108,6 +121,8 @@ pub struct Projectile {
     hit: Vec<u32>,
     /// Layers popped per hit.
     damage: u32,
+    /// Thrown by a cat boosted by Fur-ocious: can hit frozen bloons.
+    fur: bool,
 }
 
 impl Projectile {
@@ -127,6 +142,7 @@ impl Projectile {
             pierce_left: 1,
             hit: Vec::new(),
             damage: 1,
+            fur: false,
         }
     }
 
@@ -136,7 +152,7 @@ impl Projectile {
             (self.t / BOMB_FLIGHT_S).min(1.0)
         } else if self.kind == ProjectileKind::Rocket {
             (self.t / ROCKET_FLIGHT_S).min(1.0)
-        } else if matches!(self.kind, ProjectileKind::Bullet | ProjectileKind::Peck) {
+        } else if matches!(self.kind, ProjectileKind::Bullet | ProjectileKind::Peck | ProjectileKind::Whip | ProjectileKind::Zap) {
             (self.t / BULLET_FLASH_S).min(1.0)
         } else {
             0.0
@@ -296,6 +312,44 @@ impl Game {
         upgrade::buy(&c.cat.kind.stats(), &mut c.bought, path, money)
     }
 
+    /// A cat's stats with any Yarn Ball Cat boosts applied. Boosts from
+    /// several Yarn Ball Cats don't stack: each kind of boost takes the best.
+    pub fn cat_stats(&self, id: u32) -> Option<Effective> {
+        let c = self.cat(id)?;
+        let mut e = c.stats();
+        if c.cat.kind == CatKind::Yarn {
+            return Some(e);
+        }
+        let centre = c.cat.centre();
+        let (mut range, mut speed, mut pierce, mut damage) = (1.0f32, 1.0f32, 0u32, 0u32);
+        for y in self.cats.iter().filter(|y| y.cat.kind == CatKind::Yarn) {
+            let ye = y.stats();
+            let yc = y.cat.centre();
+            if (yc.0 - centre.0).hypot(yc.1 - centre.1) > ye.range_cells {
+                continue;
+            }
+            let b = y.bought;
+            range = range.max(if b.p2 >= 1 { LONG_YARN_RANGE } else { YARN_RANGE });
+            if b.p2 >= 3 {
+                speed = speed.max(CATNIP_SPEED);
+            } else if b.p2 >= 2 {
+                speed = speed.max(ZOOMIES_SPEED);
+            }
+            if b.p1 >= 1 {
+                pierce = 1;
+            }
+            if b.p1 >= 2 {
+                damage = 1;
+            }
+            e.fur |= ye.special(Special::Furocious);
+        }
+        e.range_cells *= range;
+        e.attack_interval_s /= speed;
+        e.pierce += pierce;
+        e.damage += damage;
+        Some(e)
+    }
+
     pub fn sell_value(&self, id: u32) -> u32 {
         self.cat(id)
             .map(|c| upgrade::sell_value(&c.cat.kind.stats(), c.bought))
@@ -379,17 +433,21 @@ impl Game {
         for ci in 0..self.cats.len() {
             let (kind, centre, eff) = {
                 let c = &self.cats[ci];
-                (c.cat.kind, c.cat.centre(), c.stats())
+                (c.cat.kind, c.cat.centre(), self.cat_stats(c.id).unwrap())
             };
+            if kind == CatKind::Yarn {
+                continue; // support only: no attack of its own
+            }
             let r2 = eff.range_cells * eff.range_cells;
             // BTD's Full Metal Jacket rule: a Sniper Cookie that pops 4+
             // layers can also pop frozen bloons.
-            let pops_frozen = kind == CatKind::Sniper && eff.damage >= 4;
+            let pops_frozen = (kind == CatKind::Sniper && eff.damage >= 4) || (eff.fur && kind != CatKind::Ice);
             let map = &self.map;
             let in_range = |b: &Bloon| {
                 let (x, y) = b.position(map);
                 (x - centre.0).powi(2) + (y - centre.1).powi(2) <= r2
-                    && (can_hit(kind, b.tier, b.frozen > 0.0) || pops_frozen)
+                    && (can_hit(kind, b.tier, b.frozen > 0.0)
+                        || (pops_frozen && (kind != CatKind::Bomb || eff.fur || !b.tier.immune_to_bombs())))
             };
             // Furthest-along bloons in range that this cat can affect.
             let mut targets: Vec<(u32, (f32, f32), f32)> = self
@@ -410,6 +468,9 @@ impl Game {
             let mut interval = eff.attack_interval_s;
             if eff.special(Special::SuperWoodpecker) {
                 interval = PECK_INTERVAL_S;
+            }
+            if eff.special(Special::DoubleWhip) {
+                interval /= 2.0;
             }
             if eff.special(Special::ScaredyCat)
                 && targets.iter().any(|t| (t.1 .0 - centre.0).hypot(t.1 .1 - centre.1) <= SCARED_RANGE)
@@ -434,6 +495,7 @@ impl Game {
                             land,
                             pierce_left: eff.pierce,
                             damage: eff.damage,
+                            fur: eff.fur,
                             ..Projectile::new(id, ProjectileKind::Dart, cat_id, centre)
                         });
                     }
@@ -458,6 +520,7 @@ impl Game {
                         land: (tx, ty),
                         pierce_left: eff.pierce,
                         damage: eff.damage,
+                        fur: eff.fur,
                         ..Projectile::new(id, k, cat_id, centre)
                     });
                     if eff.special(Special::SuperGoose) && shots % HONK_EVERY == 0 {
@@ -491,6 +554,7 @@ impl Game {
                             t: eff.range_cells / FUR_SPEED,
                             pierce_left: eff.pierce,
                             damage: eff.damage,
+                            fur: eff.fur,
                             ..Projectile::new(id, ProjectileKind::Fur, cat_id, centre)
                         });
                     }
@@ -502,6 +566,7 @@ impl Game {
                         land: (tx, ty),
                         pierce_left: u32::MAX,
                         damage: eff.damage,
+                        fur: eff.fur,
                         ..Projectile::new(id, k, cat_id, centre)
                     });
                 }
@@ -521,6 +586,67 @@ impl Game {
                     });
                     self.hit_now(tid, eff.damage);
                 }
+                CatKind::Whip => {
+                    // The crack hits the target and the bloons right around
+                    // it; Lightning Lash then jumps on to more bloons.
+                    let firsts = if eff.special(Special::DoubleWhip) { 2 } else { 1 };
+                    let jumps = if eff.special(Special::ThunderCrack) {
+                        10
+                    } else if eff.special(Special::LightningLash) {
+                        6
+                    } else {
+                        0
+                    };
+                    let mut hit: Vec<u32> = Vec::new();
+                    let mut flashes: Vec<((f32, f32), (f32, f32), ProjectileKind)> = Vec::new();
+                    for t in targets.iter().take(firsts) {
+                        flashes.push((centre, t.1, ProjectileKind::Whip));
+                        hit.push(t.0);
+                        let mut near: Vec<&(u32, (f32, f32), f32)> = targets
+                            .iter()
+                            .filter(|o| !hit.contains(&o.0) && (o.1 .0 - t.1 .0).hypot(o.1 .1 - t.1 .1) <= WHIP_SPREAD)
+                            .collect();
+                        near.sort_by(|a, b| {
+                            let da = (a.1 .0 - t.1 .0).hypot(a.1 .1 - t.1 .1);
+                            let db = (b.1 .0 - t.1 .0).hypot(b.1 .1 - t.1 .1);
+                            da.total_cmp(&db)
+                        });
+                        hit.extend(near.iter().take(eff.pierce.saturating_sub(1) as usize).map(|o| o.0));
+                        // lightning: hop to the nearest bloon not hit yet
+                        let map = &self.map;
+                        let mut at = t.1;
+                        for _ in 0..jumps {
+                            let next = self
+                                .bloons
+                                .iter()
+                                .filter(|b| !hit.contains(&b.id) && (can_hit(kind, b.tier, b.frozen > 0.0) || pops_frozen))
+                                .map(|b| (b.id, b.position(map)))
+                                .filter(|(_, p)| (p.0 - at.0).hypot(p.1 - at.1) <= LIGHTNING_HOP)
+                                .min_by(|a, b| {
+                                    (a.1 .0 - at.0).hypot(a.1 .1 - at.1).total_cmp(&(b.1 .0 - at.0).hypot(b.1 .1 - at.1))
+                                });
+                            let Some((id, p)) = next else { break };
+                            flashes.push((at, p, ProjectileKind::Zap));
+                            hit.push(id);
+                            at = p;
+                        }
+                    }
+                    for (from, to, k) in flashes {
+                        let id = self.id();
+                        self.projectiles.push(Projectile {
+                            x: to.0,
+                            y: to.1,
+                            dx: from.0,
+                            dy: from.1,
+                            land: to,
+                            ..Projectile::new(id, k, cat_id, from)
+                        });
+                    }
+                    for id in hit {
+                        self.hit_now(id, eff.damage);
+                    }
+                }
+                CatKind::Yarn => {}
                 CatKind::Ice => {
                     let freeze = eff.freeze_s.unwrap_or(0.0);
                     let mut frozen = Vec::new();
@@ -676,7 +802,7 @@ impl Game {
                         hits.extend(
                             positions
                                 .iter()
-                                .filter(|b| b.0 != first && can_hit(kind, b.3, b.4))
+                                .filter(|b| b.0 != first && (can_hit(kind, b.3, b.4) || p.fur))
                                 .filter(|b| (b.1 - tx).powi(2) + (b.2 - ty).powi(2) <= 0.75 * 0.75)
                                 .take(extra)
                                 .map(|b| b.0),
@@ -692,7 +818,7 @@ impl Game {
                     p.t -= DT;
                     if let Some(b) = positions.iter().find(|b| {
                         !p.hit.contains(&b.0)
-                            && can_hit(CatKind::Tack, b.3, b.4)
+                            && (can_hit(CatKind::Tack, b.3, b.4) || p.fur)
                             && (b.1 - p.x).powi(2) + (b.2 - p.y).powi(2) <= HIT_RADIUS * HIT_RADIUS
                     }) {
                         pops.push((b.0, p.damage, false));
@@ -721,7 +847,7 @@ impl Game {
                         done.push(p.id);
                     }
                 }
-                ProjectileKind::Bullet | ProjectileKind::Peck => {
+                ProjectileKind::Bullet | ProjectileKind::Peck | ProjectileKind::Whip | ProjectileKind::Zap => {
                     p.t += DT;
                     if p.t >= BULLET_FLASH_S {
                         done.push(p.id);
@@ -732,13 +858,13 @@ impl Game {
         self.projectiles.retain(|p| !done.contains(&p.id));
 
         for (x, y, _, layers, _, from) in blasts {
-            let Some(eff) = self.cats.iter().find(|c| c.id == from).map(|c| c.stats()) else { continue };
+            let Some(eff) = self.cat_stats(from) else { continue };
             let r = eff.blast_radius.unwrap_or(1.5);
             self.events.push(Event::Blast { x, y, radius: r });
             pops.extend(
                 positions
                     .iter()
-                    .filter(|b| can_hit(CatKind::Bomb, b.3, b.4))
+                    .filter(|b| can_hit(CatKind::Bomb, b.3, b.4) || eff.fur)
                     .filter(|b| (b.1 - x).powi(2) + (b.2 - y).powi(2) <= r * r)
                     .map(|b| (b.0, layers, true)),
             );
@@ -1002,5 +1128,41 @@ mod tests {
         bloon_at(&mut g, BloonTier::Red, 7.0);
         g.cats_attack();
         assert!(g.projectiles.iter().any(|p| p.kind == ProjectileKind::Rocket));
+    }
+
+    #[test]
+    fn whip_cracks_and_lightning_jumps() {
+        let (mut g, _) = with_cat(CatKind::Whip, GridPos::new(2, 2), 2, 0);
+        for d in [6.0, 6.3, 8.5, 10.5, 12.5] {
+            bloon_at(&mut g, BloonTier::Red, d);
+        }
+        g.cats_attack();
+        // 4 from Leather Lash around the target, the rest by lightning
+        assert!(g.bloons.len() <= 1, "left {}", g.bloons.len());
+        assert!(g.projectiles.iter().any(|p| p.kind == ProjectileKind::Zap));
+    }
+
+    #[test]
+    fn yarn_ball_boosts_nearby_cats_without_stacking() {
+        let mut g = Game::new();
+        g.money = 1_000_000;
+        let dart = g.place(CatKind::Dart, GridPos::new(2, 2)).unwrap();
+        let base = g.cat_stats(dart).unwrap();
+        let y1 = g.place(CatKind::Yarn, GridPos::new(4, 2)).unwrap();
+        let boosted = g.cat_stats(dart).unwrap();
+        assert!((boosted.range_cells / base.range_cells - YARN_RANGE).abs() < 1e-4);
+        for _ in 0..2 {
+            g.upgrade(y1, 1).unwrap();
+            g.upgrade(y1, 2).unwrap();
+        }
+        let e = g.cat_stats(dart).unwrap();
+        assert_eq!((e.pierce, e.damage), (base.pierce + 1, base.damage + 1));
+        assert!((base.attack_interval_s / e.attack_interval_s - ZOOMIES_SPEED).abs() < 1e-3);
+        // a second Yarn Ball Cat changes nothing
+        g.place(CatKind::Yarn, GridPos::new(2, 4)).unwrap();
+        assert_eq!(g.cat_stats(dart).unwrap(), e);
+        // Fur-ocious lets the dart cat target a frozen bloon
+        g.upgrade(y1, 1).unwrap();
+        assert!(g.cat_stats(dart).unwrap().fur);
     }
 }

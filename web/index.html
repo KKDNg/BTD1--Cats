@@ -18,14 +18,14 @@ canvas{display:block;margin:0 auto}
 // this file only draws state and forwards taps, like godot/main.gd.
 "use strict";
 const W = 844, H = 390, RAIL_L = 150, RAIL_R = 200, SAFE = 52, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
-const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super","Sniper"];
-const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1","#D9A05B"];
-const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E"];
-const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0","#F2C98A"];
+const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super","Sniper","Yarn","Whip"];
+const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1","#D9A05B","#CECBF6","#E8D5B5"];
+const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534AB7","#8A6A3E"];
+const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0","#F2C98A","#EEEDFE","#F5E9D3"];
 const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8",
               "#D4537E","#C4733B","#5B8DB8"];   // ..., Rainbow, Ceramic, Fish Blimp
-const SNIPER = 5, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
-const fullName = k => k === SNIPER ? "Sniper Cookie" : `${KIND_NAMES[k]} Cat`;
+const SNIPER = 5, YARN = 6, WHIP = 7, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
+const fullName = k => k === SNIPER ? "Sniper Cookie" : k === YARN ? "Yarn Ball Cat" : `${KIND_NAMES[k]} Cat`;
 const RAINBOW_TIER = 9, CERAMIC_TIER = 10, FISH_TIER = 11;
 const CERAMIC_HITS = 10, FISH_HITS = 200;   // must match BloonTier::hits() in bloon.rs
 const INK = "#2C2C2A", PAPER = "#F1EFE8", GREEN = "#1D9E75";
@@ -107,7 +107,7 @@ function handleEvents() {
     if (t === 2) { cleared = `Round ${a} cleared  +${b}`; cardUp = true; fast = false; }
     else if (t === 3) {
       const k = b;
-      if (k === 0 || k === 3 || k === SNIPER) swing[a] = 1;
+      if (k === 0 || k === 3 || k === SNIPER || k === WHIP) swing[a] = 1;
       else if (k === 4) { swing[a] = 1; whichArm[a] = 1 - (whichArm[a] || 0); }
       else if (k === 1) mood[a] = ["scared", 0.45];
       else if (k === 2) mood[a] = ["sneeze", 0.6];
@@ -232,8 +232,13 @@ const fmt = n => n.toLocaleString("en-US");
 
 // An original cat, head centred at (cx, cy); s ~ 1 for a 40px-wide cat.
 // The Sniper Cookie: a plain chocolate-chip cookie.
-function cookie(cx, cy, s, m) {
+// look 0 = plain, 1 = the cap cookie (path 1 tier 3), 2 = the bow cookie (path 2 tier 3)
+function cookie(cx, cy, s, m, look = 0) {
   const k = SNIPER, P = (x, y) => [cx + x * s, cy + y * s], pts = [];
+  if (look > 0) {   // little legs and shoes
+    const shoe = look === 1 ? "#FAC775" : "#1D9E75";
+    for (const side of [-1, 1]) { line(...P(4 * side, 12), ...P(4.5 * side, 19), DARK[k], 2.2 * s); ell(...P(5.5 * side, 20), 3.6 * s, 2.2 * s, shoe, INK, 0.8); }
+  }
   for (let i = 0; i < 24; i++) {   // a slightly bumpy edge, like a real cookie
     const a = Math.PI * 2 * i / 24, rr = 15 + (i % 3 === 0 ? 0.9 : 0);
     pts.push(P(Math.cos(a) * rr, Math.sin(a) * rr));
@@ -241,17 +246,56 @@ function cookie(cx, cy, s, m) {
   poly(pts, FUR[k]); ctx.strokeStyle = DARK[k]; ctx.lineWidth = 1.4; ctx.stroke();
   ell(...P(-3, -3), 9 * s, 7 * s, INNER[k]);
   for (const [x, y] of [[-9, 4], [8, 6], [1, 10], [10, -4], [-10, -5], [-3, 7]]) ell(...P(x, y), 2.1 * s, 1.7 * s, "#4A2A12");
-  // a plain cookie: just two dot eyes (the tier 3 upgrades give it a look)
-  for (const side of [-1, 1]) ell(...P(4.5 * side, -1), 1.6 * s, 1.6 * s, INK);
+  if (look > 0) for (const [x, y] of [[-9, 3], [9, 5]]) poly(heartPts(...P(x, y), 3.2 * s), "#4A2A12");   // heart chips
+  if (look === 0) {   // a plain cookie: just two dot eyes
+    for (const side of [-1, 1]) ell(...P(4.5 * side, -1), 1.6 * s, 1.6 * s, INK);
+  } else if (look === 1) {   // cap cookie: winking, big grin, green cap tipped to one side
+    ell(...P(-4.5, -1), 2.2 * s, 2.2 * s, INK); ell(...P(-3.8, -1.8), 0.7 * s, 0.7 * s, "#fff");
+    ctx.beginPath(); ctx.arc(cx + 4.5 * s, cy - 0.5 * s, 2.2 * s, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.strokeStyle = INK; ctx.lineWidth = 1.4 * s; ctx.stroke();
+    poly([P(-4, 4), P(4, 4), P(2.5, 7.5), P(-2.5, 7.5)], "#A32D2D");
+    ell(...P(-2, -11), 10 * s, 6 * s, "#1D9E75", INK, 1);
+    ctx.fillStyle = "#1D9E75"; ctx.fillRect(cx - 12 * s, cy - 11 * s, 20 * s, 5 * s);
+    ell(...P(-13, -7), 7 * s, 2.2 * s, "#0F6E56", INK, 0.8);
+  } else {   // bow cookie: lashes, rosy cheeks, a small smile and a red bow
+    for (const side of [-1, 1]) {
+      const [ex, ey] = P(4.5 * side, -1);
+      ell(ex, ey, 2 * s, 2 * s, INK); ell(ex + 0.6 * s, ey - 0.7 * s, 0.6 * s, 0.6 * s, "#fff");
+      line(ex + 1.6 * side * s, ey - 1.4 * s, ex + 3 * side * s, ey - 2.6 * s, INK, 0.9 * s);
+      ell(...P(8 * side, 3), 2.2 * s, 1.4 * s, "#F4C0D1");
+    }
+    ctx.beginPath(); ctx.arc(cx, cy + 3 * s, 2.5 * s, 0.4, Math.PI - 0.4); ctx.strokeStyle = INK; ctx.lineWidth = 1.2 * s; ctx.stroke();
+    const [bx, by] = P(-9, -11);
+    poly([[bx, by], [bx - 7 * s, by - 5 * s], [bx - 6 * s, by + 4 * s]], "#E24B4A");
+    poly([[bx, by], [bx + 6 * s, by - 6 * s], [bx + 7 * s, by + 3 * s]], "#E24B4A");
+    ell(bx, by, 2.2 * s, 2.2 * s, "#A32D2D");
+  }
 }
-// Pictures for the tier 3 Sniper Cookies (from the art folder next to this page).
-const COOKIE_CAP = new Image(), COOKIE_BOW = new Image();
-COOKIE_CAP.src = "art/cookie_cap.png"; COOKIE_BOW.src = "art/cookie_bow.png";
-// A picture standing on the cat's 2x2 tile, about 46 px tall at scale 1.
-function art(img, cx, cy, s) {
-  if (!img.complete || !img.naturalWidth) { catFace(cx, cy, s, SNIPER, ""); return; }
-  const h = 46 * s, w = h * img.naturalWidth / img.naturalHeight;
-  ctx.drawImage(img, cx - w / 2, cy - h * 0.55, w, h);
+// A pink ball of yarn with a loose strand; at a Catnip Party, catnip leaves float up.
+function yarnBall(x, y, r, party) {
+  ell(x, y, r, r, "#ED93B1", "#993556", 1);
+  ctx.strokeStyle = "#993556"; ctx.lineWidth = 0.9;
+  for (let k = 0; k < 3; k++) { const a = 0.5 + k * 0.9; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4, r * 0.75, a + 1.2, a + 3.0); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(x - r, y + r * 0.3); ctx.lineTo(x - r * 1.8, y + r * 0.9); ctx.lineTo(x - r * 2.6, y + r * 0.5); ctx.lineWidth = 1; ctx.stroke();
+  if (party) {
+    const t = performance.now() / 1000, u = r / 6;
+    for (let k = 0; k < 3; k++) {
+      const f = (t * 0.5 + k / 3) % 1;
+      ctx.globalAlpha = 1 - f; ell(x + (-14 + k * 12 + Math.sin(t * 2 + k) * 3) * u, y + (-10 - f * 24) * u, 2.6 * u, 1.4 * u, "#639922"); ctx.globalAlpha = 1;
+    }
+  }
+}
+// A paw holding a whip; the lash curls at rest and snaps out at the target when cracking.
+function whip(sx, sy, aim, s, sw) {
+  const dx = Math.cos(aim), dy = Math.sin(aim), nx = -dy, ny = dx, px = sx + dx * 9 * s, py = sy + dy * 9 * s;
+  line(sx, sy, px, py, DARK[WHIP], 5.5 * s); line(sx, sy, px, py, FUR[WHIP], 4 * s); ell(px, py, 2.8 * s, 2.8 * s, FUR[WHIP]);
+  const tx = px + dx * 5 * s, ty = py + dy * 5 * s;
+  line(px, py, tx, ty, "#4A2A12", 2.4 * s);
+  ctx.beginPath(); ctx.moveTo(tx, ty);
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 8, curl = (1 - sw) * Math.sin(t * Math.PI * 1.5) * 6 * s, l = t * (8 + 14 * sw) * s;
+    ctx.lineTo(tx + dx * l + nx * curl, ty + dy * l + ny * curl);
+  }
+  ctx.strokeStyle = "#7A4A1E"; ctx.lineWidth = 1.4 * s; ctx.stroke();
 }
 // Super Woodpecker: a red-crested woodpecker in the Super Cat's cape.
 function woodpecker(cx, cy, s, aim, sw) {
@@ -445,7 +489,7 @@ function drawCats(cats) {
     if (isGoose) goose(cx, cy, s, aim);
     else if (isPecker) woodpecker(cx, cy, s, aim, sw);
     // tier 3 Sniper Cookies become the cap (path 1) or bow (path 2) cookie
-    else if (k === SNIPER && (p1 >= 3 || p2 >= 3)) art(p1 >= 3 ? COOKIE_CAP : COOKIE_BOW, cx, cy, s);
+    else if (k === SNIPER && (p1 >= 3 || p2 >= 3)) cookie(cx, cy, s, m, p1 >= 3 ? 1 : 2);
     else catFace(cx, cy, s, k, m);
     if (k === 0 || k === 3) arm(cx + 7 * s, cy + 6 * s, aim - sw * 1.3, s, k, sw > 0.4 ? "" : (k === 0 ? "dart" : "bomb"));
     else if (k === 4 && !isPecker) {
@@ -454,6 +498,11 @@ function drawCats(cats) {
       arm(cx + 7 * s, cy + 6 * s, aim - (a === 1 ? sw * 1.1 : 0), s, k, a === 1 && sw > 0.4 ? "" : "star", isGoose);
       if (isGoose && m === "honk") txt("HONK!", cx, cy - 22 * s, 14 * s, INK, "center", 800);
     } else if (k === SNIPER) rifle(cx, cy, aim, s, sw);
+    else if (k === YARN) yarnBall(cx + 11 * s, cy + 10 * s, 6 * s, p2 >= 3);
+    else if (k === WHIP) {
+      whip(cx + 7 * s, cy + 6 * s, aim, s, sw);
+      if (p2 >= 3) whip(cx - 7 * s, cy + 6 * s, aim + 0.25, s, sw);   // Double Whip: one in each paw
+    }
     else if (k === 2 && m === "sneeze") txt("achoo", cx, cy - 18 * s, 14 * s, "#185FA5", "center");
   }
 }
@@ -477,6 +526,20 @@ function drawProjectiles() {
     else if (k === 8) {   // Super Woodpecker peck: a little burst on the bloon
       const f = p[i+5]; ctx.globalAlpha = 1 - f;
       for (let q = 0; q < 4; q++) { const an = q * Math.PI / 2 + 0.6, l = (3 + 5 * f) * s; line(x + Math.cos(an) * l / 2, y + Math.sin(an) * l / 2, x + Math.cos(an) * l, y + Math.sin(an) * l, "#FAC775", 1.6); }
+      ctx.globalAlpha = 1;
+    }
+    else if (k === 9) {   // Whip crack: the lash snapping out from the cat to the bloon
+      const f = p[i+5], [sx, sy] = cp(dx, dy);
+      ctx.globalAlpha = 1 - f; line(sx, sy, x, y, "#7A4A1E", 1.8 * s); ctx.globalAlpha = 1;
+      star(x, y, 4 * s * (1 - f), "#FAC775");
+    }
+    else if (k === 10) {   // lightning jump between two bloons: a jagged bolt
+      const f = p[i+5], [ax, ay] = cp(dx, dy), len = Math.hypot(x - ax, y - ay) || 1;
+      const nx = -(y - ay) / len * 3 * s, ny = (x - ax) / len * 3 * s, pts = [[ax, ay]];
+      for (let q = 1; q < 5; q++) { const t = q / 5, sg = q % 2 ? 1 : -1; pts.push([ax + (x - ax) * t + nx * sg, ay + (y - ay) * t + ny * sg]); }
+      pts.push([x, y]);
+      ctx.globalAlpha = 1 - f;
+      for (const [col, w] of [["#FAC775", 2.6 * s], ["#fff", 1 * s]]) { ctx.beginPath(); ctx.moveTo(...pts[0]); for (const q of pts.slice(1)) ctx.lineTo(...q); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); }
       ctx.globalAlpha = 1;
     }
     else if (k === 4) {   // Sniper Cookie tracer: from the cookie (dx, dy) to the bloon
@@ -608,13 +671,16 @@ function drawBar() {
   hits.push([pr, "play"]);
   const sr = [rx + bw + 8, 74, bw, 48]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + 24, 11); hits.push([sr, "settings"]);
   const cw = (rw - 6) / 2;
+  // cards shrink to fit more rows
+  const rows = Math.ceil(KIND_NAMES.length / 2), rowH = Math.min(86, (H - 130 - 2) / rows), f = (rowH - 6) / 80;
+  const cfs = Math.round(13 * Math.max(f, 0.85));
   for (let k = 0; k < KIND_NAMES.length; k++) {
-    const r = [rx + (k % 2) * (cw + 6), 130 + Math.floor(k / 2) * 86, cw, 80], afford = G.money() >= G.cat_cost(k), sel = placing === k;
+    const r = [rx + (k % 2) * (cw + 6), 130 + Math.floor(k / 2) * rowH, cw, rowH - 6], afford = G.money() >= G.cat_cost(k), sel = placing === k;
     box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
-    catFace(r[0] + cw / 2, r[1] + 28, 0.95, k, "");
+    catFace(r[0] + cw / 2, r[1] + 28 * f, 0.95 * f, k, "");
     if (!afford) box(r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, "rgba(255,255,255,0.55)", null, 1, 9);
-    txt(KIND_NAMES[k], r[0] + cw / 2, r[1] + 59, 13, afford ? INK : "#888780", "center", 700);
-    txt(fmt(G.cat_cost(k)), r[0] + cw / 2, r[1] + 74, 13, afford ? "#3B6D11" : "#5F5E5A", "center", 600);
+    txt(KIND_NAMES[k], r[0] + cw / 2, r[1] + 59 * f, cfs, afford ? INK : "#888780", "center", 700);
+    txt(fmt(G.cat_cost(k)), r[0] + cw / 2, r[1] + 59 * f + cfs + 1, cfs, afford ? "#3B6D11" : "#5F5E5A", "center", 600);
     hits.push([r, "shop", k]);
   }
 }
@@ -665,10 +731,13 @@ function drawCard(cats) {
     else if (locked) box(...r, "#F1EFE8", "#D3D1C7", 1, 10);
     else box(...r, "#fff", afford ? GREEN : "#D3D1C7", 2, 10);
     txt(info[o], r[0] + 8, r[1] + 19, 14, maxed ? "#085041" : locked ? "#888780" : INK, "left", 700);
-    txt(info[o + 1], r[0] + 8, r[1] + 38, 11, maxed ? "#0F6E56" : "#5F5E5A", "left", 500);
+    // the blurb gets the full width; shrink it if it's long
+    let bs = 11; ctx.font = `500 ${bs}px system-ui, sans-serif`;
+    while (bs > 8 && ctx.measureText(info[o + 1]).width > rw - 16) { bs--; ctx.font = `500 ${bs}px system-ui, sans-serif`; }
+    txt(info[o + 1], r[0] + 8, r[1] + 38, bs, maxed ? "#0F6E56" : "#5F5E5A", "left", 500);
     txt(maxed ? "Maxed" : locked ? "Locked" : fmt(cost), r[0] + rw - 8, r[1] + 19, 14,
         maxed ? "#0F6E56" : (locked || !afford) ? "#888780" : "#3B6D11", "right", 700);
-    for (let t = 0; t < 3; t++) ell(r[0] + rw - 40 + t * 13, r[1] + 36, 4.5, 4.5, t < tier ? DARK[k] : "#D3D1C7");   // tier pips
+    for (let t = 0; t < 3; t++) ell(r[0] + rw - 104 + t * 11, r[1] + 14, 4, 4, t < tier ? DARK[k] : "#D3D1C7");   // tier pips
     if (!maxed && !locked) hits.unshift([r, "upgrade", p + 1]);
     y += 56;
   }

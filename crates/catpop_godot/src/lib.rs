@@ -10,7 +10,7 @@ struct CatPopExtension;
 #[gdextension]
 unsafe impl ExtensionLibrary for CatPopExtension {}
 
-const KINDS: [CatKind; 6] = CatKind::ALL;
+const KINDS: [CatKind; 8] = CatKind::ALL;
 
 fn kind(i: i64) -> Option<CatKind> {
     KINDS.get(i as usize).copied()
@@ -187,7 +187,7 @@ impl CatGame {
     fn cats(&self) -> PackedFloat32Array {
         let mut out = PackedFloat32Array::new();
         for c in &self.game.cats {
-            let eff = c.stats();
+            let eff = self.game.cat_stats(c.id).unwrap();
             let base = c.cat.kind.stats().attack_interval_s;
             out.push(c.id as f32);
             out.push(kind_index(c.cat.kind) as f32);
@@ -277,6 +277,8 @@ impl CatGame {
                 ProjectileKind::Spark => 6.0,
                 ProjectileKind::Rocket => 7.0,
                 ProjectileKind::Peck => 8.0,
+                ProjectileKind::Whip => 9.0,
+                ProjectileKind::Zap => 10.0,
             });
             out.push(p.x);
             out.push(p.y);

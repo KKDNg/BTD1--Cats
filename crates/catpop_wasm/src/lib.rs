@@ -173,7 +173,7 @@ pub extern "C" fn cats() -> u32 {
     let v = with(|g| {
         let mut out = Vec::new();
         for c in &g.cats {
-            let eff = c.stats();
+            let eff = g.cat_stats(c.id).unwrap();
             out.extend([
                 c.id as f32,
                 kind_index(c.cat.kind),
@@ -262,6 +262,8 @@ pub extern "C" fn projectiles() -> u32 {
                 ProjectileKind::Spark => 6.0,
                 ProjectileKind::Rocket => 7.0,
                 ProjectileKind::Peck => 8.0,
+                ProjectileKind::Whip => 9.0,
+                ProjectileKind::Zap => 10.0,
             };
             out.extend([k, p.x, p.y, p.dx, p.dy, p.bomb_progress()]);
         }

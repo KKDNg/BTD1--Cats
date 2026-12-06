@@ -91,6 +91,8 @@ pub fn all_upgrades() -> Vec<Upgrade> {
                 "Bomb" => CatKind::Bomb,
                 "Super" => CatKind::Super,
                 "Sniper" => CatKind::Sniper,
+                "Yarn" => CatKind::Yarn,
+                "Whip" => CatKind::Whip,
                 _ => bad("cat"),
             };
             let stat = match f[5] {
@@ -178,6 +180,13 @@ pub enum Special {
     Lasers,
     SuperGoose,
     SuperWoodpecker,
+    /// Whip Cat: the crack jumps like lightning to more bloons.
+    LightningLash,
+    ThunderCrack,
+    DoubleWhip,
+    /// Yarn Ball Cat tier 3s.
+    Furocious,
+    CatnipParty,
 }
 
 /// A cat's stats after its bought upgrades are applied.
@@ -192,6 +201,9 @@ pub struct Effective {
     pub blast_radius: Option<f32>,
     pub damage: u32,
     pub freeze_damage: u32,
+    /// Boosted by a Yarn Ball Cat with Fur-ocious: can pop frozen bloons,
+    /// and its bombs pop Black bloons.
+    pub fur: bool,
 }
 
 impl Effective {
@@ -209,6 +221,11 @@ impl Effective {
             Special::Lasers => k == Super && p1 >= 2,
             Special::SuperGoose => k == Super && p1 == 3,
             Special::SuperWoodpecker => k == Super && p2 == 3,
+            Special::LightningLash => k == Whip && p1 >= 2,
+            Special::ThunderCrack => k == Whip && p1 == 3,
+            Special::DoubleWhip => k == Whip && p2 == 3,
+            Special::Furocious => k == Yarn && p1 == 3,
+            Special::CatnipParty => k == Yarn && p2 == 3,
         }
     }
 }
@@ -219,11 +236,12 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
         bought,
         range_cells: base.range_cells,
         attack_interval_s: base.attack_interval_s,
-        pierce: BASE_PIERCE,
+        pierce: base.pierce.max(BASE_PIERCE),
         freeze_s: base.freeze_s,
         blast_radius: base.blast_radius_cells,
         damage: base.damage,
         freeze_damage: 0,
+        fur: false,
     };
     if !base.upgradable {
         return e;

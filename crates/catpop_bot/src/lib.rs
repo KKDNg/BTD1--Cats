@@ -106,12 +106,17 @@ impl Bot {
             }
             CatKind::Ice => 0.0,
             CatKind::Sniper => d,
+            CatKind::Whip => {
+                let jumps = if e.special(S::ThunderCrack) { 10.0 } else if e.special(S::LightningLash) { 6.0 } else { 0.0 };
+                (e.pierce as f32 + jumps * 0.5) * d * if e.special(S::DoubleWhip) { 2.0 } else { 1.0 }
+            }
+            CatKind::Yarn => 0.0,
         };
         // Hits on one bloon per attack: what matters against Ceramics and
         // Fish Blimps, where pierce and splash don't help much.
         let single = match kind {
             CatKind::Dart if e.special(S::TripleDarts) => 3.0 * d,
-            CatKind::Ice => 0.0,
+            CatKind::Ice | CatKind::Yarn => 0.0,
             _ => d,
         };
         (per_attack + boss_weight() * single) / e.attack_interval_s

@@ -24,16 +24,24 @@ pub enum CatKind {
     /// The Sniper Cookie: a cookie with a sniper rifle. Hits the first
     /// bloon anywhere on the map instantly, popping several layers.
     Sniper,
+    /// Support cat (like BTD5's Monkey Village): no attack; boosts the cats
+    /// inside its circle.
+    Yarn,
+    /// Cracks a whip through a line of bloons (like BTD5's Monkey
+    /// Apprentice); upgrades add lightning.
+    Whip,
 }
 
 impl CatKind {
-    pub const ALL: [CatKind; 6] = [
+    pub const ALL: [CatKind; 8] = [
         CatKind::Dart,
         CatKind::Tack,
         CatKind::Ice,
         CatKind::Bomb,
         CatKind::Super,
         CatKind::Sniper,
+        CatKind::Yarn,
+        CatKind::Whip,
     ];
 
     fn from_name(s: &str) -> Option<Self> {
@@ -44,6 +52,8 @@ impl CatKind {
             "Bomb" => CatKind::Bomb,
             "Super" => CatKind::Super,
             "Sniper" => CatKind::Sniper,
+            "Yarn" => CatKind::Yarn,
+            "Whip" => CatKind::Whip,
             _ => return None,
         })
     }
@@ -72,6 +82,8 @@ pub struct CatStats {
     pub blast_radius_cells: Option<f32>,
     /// Layers popped per hit (only the Sniper Cookie has more than 1).
     pub damage: u32,
+    /// Bloons popped per attack before upgrades (blank = 1).
+    pub pierce: u32,
 }
 
 impl CatStats {
@@ -101,6 +113,7 @@ pub fn all_stats() -> Vec<CatStats> {
                 freeze_s: f.get(5).filter(|s| !s.is_empty()).map(|_| num(5)),
                 blast_radius_cells: f.get(6).filter(|s| !s.is_empty()).map(|_| num(6)),
                 damage: f.get(7).filter(|s| !s.is_empty()).map_or(1, |_| num(7) as u32),
+                pierce: f.get(8).filter(|s| !s.is_empty()).map_or(1, |_| num(8) as u32),
             }
         })
         .collect()

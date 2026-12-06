@@ -17,10 +17,10 @@ var map_origin := Vector2.ZERO     # top-left of the map on screen
 var map_px := Vector2(640, 480)    # map size in map-space px (cells * CELL_PX)
 
 # ---------------------------------------------------------------- data
-const KIND_NAMES := ["Dart", "Tack", "Ice", "Bomb", "Super", "Sniper"]
-const FUR := [Color("#EF9F27"), Color("#B4B2A9"), Color("#E6F1FB"), Color("#444441"), Color("#F4C0D1"), Color("#D9A05B")]
-const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2C2A"), Color("#993556"), Color("#7A4A1E")]
-const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0"), Color("#F2C98A")]
+const KIND_NAMES := ["Dart", "Tack", "Ice", "Bomb", "Super", "Sniper", "Yarn", "Whip"]
+const FUR := [Color("#EF9F27"), Color("#B4B2A9"), Color("#E6F1FB"), Color("#444441"), Color("#F4C0D1"), Color("#D9A05B"), Color("#CECBF6"), Color("#E8D5B5")]
+const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2C2A"), Color("#993556"), Color("#7A4A1E"), Color("#534AB7"), Color("#8A6A3E")]
+const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0"), Color("#F2C98A"), Color("#EEEDFE"), Color("#F5E9D3")]
 const TIER_COLORS := [Color("#E24B4A"), Color("#EF9F27"), Color("#FAC775"), Color("#639922"),
 	Color("#378ADD"), Color("#534AB7"), Color("#D4537E"), Color("#2C2C2A"), Color("#F1EFE8"),
 	Color("#D4537E"), Color("#C4733B"), Color("#5B8DB8")]
@@ -30,8 +30,8 @@ const RAINBOW_TIER := 9
 const CERAMIC_TIER := 10
 const FISH_TIER := 11
 const SNIPER := 5
-const COOKIE_CAP := preload("res://art/cookie_cap.png")   # Sniper Cookie, path 1 tier 3
-const COOKIE_BOW := preload("res://art/cookie_bow.png")   # Sniper Cookie, path 2 tier 3
+const YARN := 6
+const WHIP := 7
 const STRIP_MAX := 46.0   # tallest the note strip under the map gets
 const WHOLE_MAP := 50.0   # a range this big means "anywhere": no range circle
 const GOOSE_WHITE := Color("#FAFAF7")
@@ -119,7 +119,7 @@ func _handle_events() -> void:
 			"attacked":
 				var id: int = e["cat"]
 				match int(e["kind"]):
-					0, 3, 5:
+					0, 3, 5, 7:
 						swing[id] = 1.0
 					4:
 						swing[id] = 1.0
@@ -434,13 +434,6 @@ func _draw_map() -> void:
 		draw_line(cp(Vector2(0, y)), cp(Vector2(w, y)), gc, 1.4 if strong else 1.0)
 
 
-func _draw_art(tex: Texture2D, c: Vector2, s: float) -> void:
-	# A picture standing on the cat's 2x2 tile, about 46 px tall at scale 1.
-	var h := 46.0 * s
-	var w := h * tex.get_width() / tex.get_height()
-	draw_texture_rect(tex, Rect2(c - Vector2(w / 2.0, h * 0.55), Vector2(w, h)), false)
-
-
 func _draw_woodpecker(c: Vector2, s: float, aim: float, sw: float) -> void:
 	# Super Woodpecker: a red-crested woodpecker in the Super Cat's cape,
 	# beak jabbing towards its target.
@@ -466,12 +459,23 @@ func _draw_woodpecker(c: Vector2, s: float, aim: float, sw: float) -> void:
 
 
 func _full_name(k: int) -> String:
-	return "Sniper Cookie" if k == SNIPER else "%s Cat" % KIND_NAMES[k]
+	if k == SNIPER:
+		return "Sniper Cookie"
+	if k == YARN:
+		return "Yarn Ball Cat"
+	return "%s Cat" % KIND_NAMES[k]
 
 
-func _draw_cookie(c: Vector2, s: float, m: String) -> void:
-	# The Sniper Cookie: a plain chocolate-chip cookie.
+func _draw_cookie(c: Vector2, s: float, m: String, look := 0) -> void:
+	# The Sniper Cookie: a plain chocolate-chip cookie. look 1 = the cap
+	# cookie (path 1 tier 3), look 2 = the bow cookie (path 2 tier 3).
 	var k := SNIPER
+	if look > 0:
+		# little legs and shoes
+		var shoe := Color("#FAC775") if look == 1 else Color("#1D9E75")
+		for side in [-1.0, 1.0]:
+			draw_line(c + Vector2(4 * side, 12) * s, c + Vector2(4.5 * side, 19) * s, DARK[k], 2.2 * s)
+			_ellipse(c + Vector2(5.5 * side, 20) * s, Vector2(3.6, 2.2) * s, shoe, INK, 0.8)
 	var pts := PackedVector2Array()
 	for i in 24:   # a slightly bumpy edge, like a real cookie
 		var a := TAU * i / 24.0
@@ -481,11 +485,75 @@ func _draw_cookie(c: Vector2, s: float, m: String) -> void:
 	pts.append(pts[0])
 	draw_polyline(pts, DARK[k], 1.4)
 	_ellipse(c + Vector2(-3, -3) * s, Vector2(9, 7) * s, INNER[k])
-	for chip in [Vector2(-9, 4), Vector2(8, 6), Vector2(1, 10), Vector2(10, -4), Vector2(-10, -5), Vector2(-3, 7)]:
-		_ellipse(c + chip * s, Vector2(2.1, 1.7) * s, Color("#4A2A12"))
-	# a plain cookie: just two dot eyes (the tier 3 upgrades give it a look)
-	for side in [-1.0, 1.0]:
-		draw_circle(c + Vector2(4.5 * side, -1) * s, 1.6 * s, INK)
+	var chip := Color("#4A2A12")
+	for p in [Vector2(-9, 4), Vector2(8, 6), Vector2(1, 10), Vector2(10, -4), Vector2(-10, -5), Vector2(-3, 7)]:
+		_ellipse(c + p * s, Vector2(2.1, 1.7) * s, chip)
+	if look > 0:   # the dressed-up cookies have two heart-shaped chips
+		for p in [Vector2(-9, 3), Vector2(9, 5)]:
+			draw_colored_polygon(_heart_points(c + p * s, 3.2 * s), chip)
+	match look:
+		0:
+			# a plain cookie: just two dot eyes
+			for side in [-1.0, 1.0]:
+				draw_circle(c + Vector2(4.5 * side, -1) * s, 1.6 * s, INK)
+		1:
+			# cap cookie: winking, big grin, green cap tipped to one side
+			draw_circle(c + Vector2(-4.5, -1) * s, 2.2 * s, INK)
+			draw_circle(c + Vector2(-3.8, -1.8) * s, 0.7 * s, Color.WHITE)
+			draw_arc(c + Vector2(4.5, -0.5) * s, 2.2 * s, PI + 0.3, TAU - 0.3, 8, INK, 1.4 * s)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-4, 4) * s, c + Vector2(4, 4) * s, c + Vector2(2.5, 7.5) * s, c + Vector2(-2.5, 7.5) * s]), Color("#A32D2D"))
+			_ellipse(c + Vector2(-2, -11) * s, Vector2(10, 6) * s, Color("#1D9E75"), INK, 1.0)
+			draw_rect(Rect2(c + Vector2(-12, -11) * s, Vector2(20, 5) * s), Color("#1D9E75"))
+			_ellipse(c + Vector2(-13, -7) * s, Vector2(7, 2.2) * s, Color("#0F6E56"), INK, 0.8)
+		2:
+			# bow cookie: lashes, rosy cheeks, a small smile and a red bow
+			for side in [-1.0, 1.0]:
+				var e := c + Vector2(4.5 * side, -1) * s
+				draw_circle(e, 2.0 * s, INK)
+				draw_circle(e + Vector2(0.6, -0.7) * s, 0.6 * s, Color.WHITE)
+				draw_line(e + Vector2(1.6 * side, -1.4) * s, e + Vector2(3.0 * side, -2.6) * s, INK, 0.9 * s)
+				_ellipse(c + Vector2(8 * side, 3) * s, Vector2(2.2, 1.4) * s, Color("#F4C0D1"))
+			draw_arc(c + Vector2(0, 3) * s, 2.5 * s, 0.4, PI - 0.4, 8, INK, 1.2 * s)
+			var b := c + Vector2(-9, -11) * s
+			draw_colored_polygon(PackedVector2Array([b, b + Vector2(-7, -5) * s, b + Vector2(-6, 4) * s]), Color("#E24B4A"))
+			draw_colored_polygon(PackedVector2Array([b, b + Vector2(6, -6) * s, b + Vector2(7, 3) * s]), Color("#E24B4A"))
+			draw_circle(b, 2.2 * s, Color("#A32D2D"))
+
+
+func _draw_yarn_ball(c: Vector2, r: float, party: bool) -> void:
+	# A pink ball of yarn with a loose strand; at a Catnip Party, catnip
+	# leaves float up around it.
+	draw_circle(c, r, Color("#ED93B1"))
+	draw_arc(c, r, 0, TAU, 20, Color("#993556"), 1.0)
+	for k in 3:
+		var a := 0.5 + k * 0.9
+		draw_arc(c + Vector2(cos(a), sin(a)) * r * 0.4, r * 0.75, a + 1.2, a + 3.0, 8, Color("#993556"), 0.9)
+	draw_polyline(PackedVector2Array([c + Vector2(-r, r * 0.3), c + Vector2(-r * 1.8, r * 0.9), c + Vector2(-r * 2.6, r * 0.5)]), Color("#993556"), 1.0)
+	if party:
+		var t := Time.get_ticks_msec() / 1000.0
+		for k in 3:
+			var f := fmod(t * 0.5 + k / 3.0, 1.0)
+			var p := c + Vector2(-14 + k * 12 + sin(t * 2 + k) * 3, -10 - f * 24) * (r / 6.0)
+			_ellipse(p, Vector2(2.6, 1.4) * (r / 6.0), Color("#639922", 1.0 - f))
+
+
+func _draw_whip(shoulder: Vector2, aim: float, s: float, sw: float) -> void:
+	# A paw holding a whip handle; the lash curls when resting and snaps
+	# straight out at the target when cracking.
+	var d := Vector2(cos(aim), sin(aim))
+	var n := Vector2(-d.y, d.x)
+	var paw := shoulder + d * 9.0 * s
+	draw_line(shoulder, paw, DARK[WHIP], 5.5 * s)
+	draw_line(shoulder, paw, FUR[WHIP], 4.0 * s)
+	draw_circle(paw, 2.8 * s, FUR[WHIP])
+	var tip := paw + d * 5.0 * s
+	draw_line(paw, tip, Color("#4A2A12"), 2.4 * s)   # handle
+	var pts := PackedVector2Array([tip])
+	for i in range(1, 9):
+		var t := i / 8.0
+		var curl := (1.0 - sw) * sin(t * PI * 1.5) * 6.0 * s
+		pts.append(tip + d * t * (8.0 + 14.0 * sw) * s + n * curl)
+	draw_polyline(pts, Color("#7A4A1E"), 1.4 * s)
 
 
 func _draw_rifle(c: Vector2, aim: float, s: float, sw: float) -> void:
@@ -634,7 +702,7 @@ func _draw_cats() -> void:
 			_draw_woodpecker(centre, s, aim, swing.get(id, 0.0))
 		elif k == SNIPER and (p1 >= 3 or p2 >= 3):
 			# tier 3 Sniper Cookies become the cap (path 1) or bow (path 2) cookie
-			_draw_art(COOKIE_CAP if p1 >= 3 else COOKIE_BOW, centre, s)
+			_draw_cookie(centre, s, m, 1 if p1 >= 3 else 2)
 		else:
 			_draw_cat_face(centre, s, k, m)
 		var sw: float = swing.get(id, 0.0)
@@ -651,6 +719,12 @@ func _draw_cats() -> void:
 				_text(centre + Vector2(-20, -22) * s, "HONK!", int(11 * s * 1.4), INK)
 		elif k == SNIPER:
 			_draw_rifle(centre, aim, s, sw)
+		elif k == YARN:
+			_draw_yarn_ball(centre + Vector2(11, 10) * s, 6.0 * s, p2 >= 3)
+		elif k == WHIP:
+			_draw_whip(centre + Vector2(7, 6) * s, aim, s, sw)
+			if p2 >= 3:   # Double Whip: one in each paw
+				_draw_whip(centre + Vector2(-7, 6) * s, aim + 0.25, s, sw)
 		elif k == 2 and m == "sneeze":
 			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
 
@@ -791,6 +865,22 @@ func _draw_projectiles() -> void:
 				for a in 4:
 					var v := Vector2(cos(a * PI / 2 + 0.6), sin(a * PI / 2 + 0.6)) * (3.0 + 5.0 * f) * map_scale
 					draw_line(pos + v * 0.5, pos + v, Color("#FAC775", 1.0 - f), 1.6)
+			9:
+				# Whip crack: the lash snapping out from the cat to the bloon
+				var f: float = p[i + 5]
+				draw_line(cp(dir), pos, Color("#7A4A1E", 1.0 - f), 1.8 * map_scale)
+				_star(pos, 4.0 * map_scale * (1.0 - f), Color("#FAC775"))
+			10:
+				# Lightning jump between two bloons: a jagged bolt
+				var f: float = p[i + 5]
+				var a := cp(dir)
+				var nn := (pos - a).orthogonal().normalized() * 3.0 * map_scale
+				var pts := PackedVector2Array([a])
+				for q in range(1, 5):
+					pts.append(a.lerp(pos, q / 5.0) + nn * (1.0 if q % 2 else -1.0))
+				pts.append(pos)
+				draw_polyline(pts, Color("#FAC775", 1.0 - f), 2.6 * map_scale)
+				draw_polyline(pts, Color(1, 1, 1, 1.0 - f), 1.0 * map_scale)
 			4:
 				# Sniper Cookie tracer: from the cookie (dx, dy) to the bloon
 				var f: float = p[i + 5]
@@ -926,18 +1016,22 @@ func _draw_bar() -> void:
 	_box(sr, Color.WHITE, Color("#B4B2A9"))
 	_cog(sr.get_center(), 11.0)
 	hits.append([sr, "settings", null])
-	# cat shop: 2 columns x 3 rows under the buttons
+	# cat shop: 2 columns under the buttons; cards shrink to fit more rows
 	var cw := (rw - 6.0) / 2.0
+	var rows := (KIND_NAMES.size() + 1) / 2
+	var row_h := minf(86.0, (H - 130.0 - 2.0) / rows)
+	var f := (row_h - 6.0) / 80.0
 	for k in KIND_NAMES.size():
-		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), 130 + (k / 2) * 86), Vector2(cw, 80))
+		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), 130 + (k / 2) * row_h), Vector2(cw, row_h - 6.0))
 		var afford: bool = game.money() >= game.cat_cost(k)
 		var sel := placing == k
 		_box(r, Color("#E1F5EE") if sel else Color.WHITE, GREEN if sel else Color("#D3D1C7"), 3.0 if sel else 1.0)
-		_draw_cat_face(r.position + Vector2(cw / 2.0, 28), 0.95, k, "")
+		_draw_cat_face(r.position + Vector2(cw / 2.0, 28 * f), 0.95 * f, k, "")
 		if not afford:
 			draw_rect(r.grow(-1), Color(1, 1, 1, 0.55))
-		_text(r.position + Vector2(0, 59), KIND_NAMES[k], 13, INK if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, cw)
-		_text(r.position + Vector2(0, 74), _fmt(game.cat_cost(k)), 13, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		var card_fs := int(round(13.0 * maxf(f, 0.85)))
+		_text(r.position + Vector2(0, 59 * f), KIND_NAMES[k], card_fs, INK if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(r.position + Vector2(0, 59 * f + card_fs + 1), _fmt(game.cat_cost(k)), card_fs, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		hits.append([r, "shop", k])
 
 
@@ -1091,14 +1185,18 @@ func _draw_card() -> void:
 			_box(r, Color.WHITE, GREEN if afford else Color("#D3D1C7"), 2.0)
 		var ink := Color("#085041") if maxed else (Color("#888780") if locked else INK)
 		_text(r.position + Vector2(8, 19), info[o], 14, ink)
-		_text(r.position + Vector2(8, 38), info[o + 1], 11, Color("#5F5E5A") if not maxed else Color("#0F6E56"))
+		# the blurb gets the full width; shrink it if it's long
+		var bs := 11
+		while bs > 8 and font.get_string_size(info[o + 1], HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x > rw - 16:
+			bs -= 1
+		_text(r.position + Vector2(8, 38), info[o + 1], bs, Color("#5F5E5A") if not maxed else Color("#0F6E56"))
 		var label := "Maxed" if maxed else ("Locked" if locked else _fmt(cost))
 		var lc := Color("#0F6E56") if maxed else (Color("#888780") if locked or not afford else Color("#3B6D11"))
 		_text(r.position + Vector2(0, 19), label, 14, lc, HORIZONTAL_ALIGNMENT_RIGHT, rw - 8)
 		# tier pips: filled for each tier bought on this path
 		for t in 3:
-			var pc := r.position + Vector2(rw - 40 + t * 13, 36)
-			draw_circle(pc, 4.5, DARK[k] if t < tier else Color("#D3D1C7"))
+			var pc := r.position + Vector2(rw - 104 + t * 11, 14)
+			draw_circle(pc, 4.0, DARK[k] if t < tier else Color("#D3D1C7"))
 		if not maxed and not locked:
 			hits.push_front([r, "upgrade", p + 1])
 		y += 56
