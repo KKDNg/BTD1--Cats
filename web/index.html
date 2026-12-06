@@ -645,7 +645,10 @@ function drawRound() {
     txt("Press ▶ to start", cx, top + ch - 16, 13, "#5F5E5A", "center", 500);
   }
   ctx.globalAlpha = 1;
-  txt("Round", bx, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
+  // "Round" is centred on the card and right-aligned in the left panel
+  ctx.font = `600 ${Math.round(12 * s)}px system-ui, sans-serif`;
+  const rwid = ctx.measureText("Round").width;
+  txt("Round", bx + (RAIL_L / 2 - 8 - rwid / 2) * e, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
   // "01 / 80": centred on the card; once it settles in the left panel the
   // three parts line up over the Upcoming list (round over the bloon
   // pictures, "/" over the "×", total over the counts).
@@ -688,7 +691,7 @@ function drawBar() {
   line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
   const rw = RIGHT_W - 8, lx = SAFE_L;
   const lw = LEFT_W - 4;   // room for the left rail's contents
-  txt("Upcoming", RAIL_L / 2, 96, 12, "#5F5E5A", "center");
+  txt("Upcoming", RAIL_L - 8, 96, 12, "#5F5E5A", "right");
   const up = floats(G.upcoming());
   // rounds with many groups (the rainbow round has 7) squeeze to fit
   const n = Math.max(1, up.length / 2), step = Math.min(54, (H - 128 - 6) / n);

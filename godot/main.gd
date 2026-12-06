@@ -1000,7 +1000,7 @@ func _draw_bar() -> void:
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE_L
 	var lw := LEFT_W - 4.0   # room for the left rail's contents
-	_text(Vector2(0, 96), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, RAIL_L)
+	_text(Vector2(0, 96), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 8.0)
 	var up: PackedInt32Array = game.upcoming()
 	# rounds with many groups (the rainbow round has 7) squeeze to fit
 	var n := maxi(1, up.size() / 2)
@@ -1085,7 +1085,12 @@ func _draw_round() -> void:
 		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var a := 1.0
-	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(12.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	# "Round" is centred on the card and right-aligned in the left panel
+	var rs := int(round(12.0 * s))
+	var rwid := font.get_string_size("Round", HORIZONTAL_ALIGNMENT_LEFT, -1, rs).x
+	var rx_c := pos.x + box_w / 2.0 - rwid / 2.0
+	var rx_r := RAIL_L - 8.0 - rwid
+	_text(Vector2(lerpf(rx_c, rx_r, e), pos.y + 13.0 * s), "Round", rs, Color(Color("#5F5E5A"), a))
 	# "01 / 80": centred on the card; once it settles in the left panel the
 	# three parts line up over the Upcoming list (round over the bloon
 	# pictures, "/" over the "×", total over the counts).
