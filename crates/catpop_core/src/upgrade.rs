@@ -18,6 +18,7 @@ pub enum Stat {
     AttackInterval,
     Freeze,
     BlastRadius,
+    Damage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,9 +46,11 @@ impl Upgrade {
             Stat::AttackInterval => "attack speed",
             Stat::Freeze => "freeze time",
             Stat::BlastRadius => "blast size",
+            Stat::Damage => "layers per shot",
         };
         match (self.stat, self.change) {
             (Stat::Pierce, Change::Set(v)) => format!("Pops {} bloons", v as i32),
+            (Stat::Damage, Change::Set(v)) => format!("Pops {} layers, even frozen", v as i32),
             (Stat::AttackInterval, Change::Multiply(v)) => {
                 format!("+{}% attack speed", ((1.0 / v - 1.0) * 100.0).round() as i32)
             }
@@ -85,6 +88,7 @@ pub fn all_upgrades() -> Vec<Upgrade> {
                 "Tack" => CatKind::Tack,
                 "Ice" => CatKind::Ice,
                 "Bomb" => CatKind::Bomb,
+                "Sniper" => CatKind::Sniper,
                 "Super" => CatKind::Super,
                 _ => bad("cat"),
             };
@@ -94,6 +98,7 @@ pub fn all_upgrades() -> Vec<Upgrade> {
                 "attack_interval" => Stat::AttackInterval,
                 "freeze" => Stat::Freeze,
                 "blast_radius" => Stat::BlastRadius,
+                "damage" => Stat::Damage,
                 _ => bad("stat"),
             };
             let value: f32 = f[6].parse().unwrap_or_else(|_| bad("value"));
@@ -146,6 +151,7 @@ pub struct Effective {
     pub pierce: u32,
     pub freeze_s: Option<f32>,
     pub blast_radius: Option<f32>,
+    pub damage: u32,
 }
 
 pub fn effective(base: &CatStats, bought: Bought) -> Effective {
@@ -155,6 +161,7 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
         pierce: BASE_PIERCE,
         freeze_s: base.freeze_s,
         blast_radius: base.blast_radius_cells,
+        damage: base.damage,
     };
     if !base.upgradable {
         return e;
@@ -166,6 +173,7 @@ pub fn effective(base: &CatStats, bought: Bought) -> Effective {
             Stat::Pierce => e.pierce = u.change.apply(e.pierce as f32).round() as u32,
             Stat::Freeze => e.freeze_s = e.freeze_s.map(|v| u.change.apply(v)),
             Stat::BlastRadius => e.blast_radius = e.blast_radius.map(|v| u.change.apply(v)),
+            Stat::Damage => e.damage = u.change.apply(e.damage as f32).round() as u32,
         }
     }
     e

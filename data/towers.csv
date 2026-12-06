@@ -1,8 +1,10 @@
 # Synced from the "Towers" tab of the BTD1 Reference sheet.
 # Edit the sheet, then ask Claude to sync this file.
-tower,cost,upgradable,range_cells,attack_interval_s,freeze_s,blast_radius_cells
-Dart,250,true,5.0,0.75,,
-Tack,500,true,3.5,1.5,,
-Ice,1000,true,3.0,2.5,1.25,
-Bomb,1000,true,6.0,1.5,,1.5
-Super,5000,true,7.0,0.05,,
+# damage = layers popped per hit (blank = 1)
+tower,cost,upgradable,range_cells,attack_interval_s,freeze_s,blast_radius_cells,damage
+Dart,250,true,5.0,0.75,,,
+Tack,500,true,3.5,1.5,,,
+Ice,1000,true,3.0,2.5,1.25,,
+Bomb,1000,true,6.0,1.5,,1.5,
+Super,5000,true,7.0,0.05,,,
+Sniper,350,true,99,1.5,,,2

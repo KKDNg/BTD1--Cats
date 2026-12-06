@@ -11,7 +11,7 @@ struct CatPopExtension;
 #[gdextension]
 unsafe impl ExtensionLibrary for CatPopExtension {}
 
-const KINDS: [CatKind; 5] = CatKind::ALL;
+const KINDS: [CatKind; 6] = CatKind::ALL;
 
 fn kind(i: i64) -> Option<CatKind> {
     KINDS.get(i as usize).copied()
@@ -273,6 +273,7 @@ impl CatGame {
                 ProjectileKind::Star => 1.0,
                 ProjectileKind::Fur => 2.0,
                 ProjectileKind::Bomb => 3.0,
+                ProjectileKind::Bullet => 4.0,
             });
             out.push(p.x);
             out.push(p.y);

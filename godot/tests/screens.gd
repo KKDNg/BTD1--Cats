@@ -15,8 +15,8 @@ func _process(_d: float) -> bool:
 	if frame == 4:
 		_shot("idle")
 	if frame == 5:
-		g.place(0, 2, 5)
-		g.place(1, 14, 10)
+		g.place(0, 2, 2)
+		g.place(1, 14, 7)
 		main.card_up = false
 		main.placing = 0
 		main.dragging = true
@@ -30,7 +30,7 @@ func _process(_d: float) -> bool:
 		_shot("glide")
 	if frame == 200:
 		_shot("playing")
-		main.selected = g.cat_at(2, 5)
+		main.selected = g.cat_at(2, 2)
 	if frame == 210:
 		_shot("card")
 		main.selected = 0

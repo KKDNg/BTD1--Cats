@@ -17,7 +17,7 @@ use catpop_core::upgrade::{self, effective, Effective};
 use catpop_core::{Bought, CatKind, Game, GridPos, Phase, DT};
 
 /// The cats the bot will buy.
-const KINDS: [CatKind; 4] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super];
+const KINDS: [CatKind; 5] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
 
 /// How the bot did in one round.
 #[derive(Debug, Clone)]
@@ -79,6 +79,7 @@ impl Bot {
             // a blast catches a few bloons, more with a bigger blast
             CatKind::Bomb => 3.0 * (e.blast_radius.unwrap_or(1.5) / 1.5).powi(2),
             CatKind::Ice => 0.0,
+            CatKind::Sniper => e.damage as f32,
         };
         per_attack / e.attack_interval_s
     }

@@ -17,10 +17,10 @@ var map_origin := Vector2.ZERO     # top-left of the map on screen
 var map_px := Vector2(640, 480)    # map size in map-space px (cells * CELL_PX)
 
 # ---------------------------------------------------------------- data
-const KIND_NAMES := ["Dart", "Tack", "Ice", "Bomb", "Super"]
-const FUR := [Color("#EF9F27"), Color("#B4B2A9"), Color("#E6F1FB"), Color("#444441"), Color("#F4C0D1")]
-const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2C2A"), Color("#993556")]
-const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0")]
+const KIND_NAMES := ["Dart", "Tack", "Ice", "Bomb", "Super", "Sniper"]
+const FUR := [Color("#EF9F27"), Color("#B4B2A9"), Color("#E6F1FB"), Color("#444441"), Color("#F4C0D1"), Color("#D9A05B")]
+const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2C2A"), Color("#993556"), Color("#7A4A1E")]
+const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0"), Color("#F2C98A")]
 const TIER_COLORS := [Color("#E24B4A"), Color("#EF9F27"), Color("#FAC775"), Color("#639922"),
 	Color("#378ADD"), Color("#534AB7"), Color("#D4537E"), Color("#2C2C2A"), Color("#F1EFE8"),
 	Color("#D4537E"), Color("#C4733B"), Color("#5B8DB8")]
@@ -29,6 +29,9 @@ const TIER_NAMES := ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Viol
 const RAINBOW_TIER := 9
 const CERAMIC_TIER := 10
 const FISH_TIER := 11
+const SNIPER := 5
+const STRIP_MAX := 46.0   # tallest the note strip under the map gets
+const WHOLE_MAP := 50.0   # a range this big means "anywhere": no range circle
 const GOOSE_WHITE := Color("#FAFAF7")
 const GOOSE_EDGE := Color("#8A8880")
 const GOOSE_BEAK := Color("#EF9F27")
@@ -83,8 +86,10 @@ func _layout() -> void:
 	var avail := Vector2(W - RAIL_L - RAIL_R - 8.0, H - 12.0)
 	map_scale = minf(avail.x / map_px.x, avail.y / map_px.y)
 	var size := map_px * map_scale
-	# Map hugs the top; the strip left underneath holds the one-line note.
-	map_origin = Vector2(RAIL_L + 4.0 + (avail.x - size.x) / 2.0, 3.0)
+	# The map and the one-line note strip under it sit in the middle; a
+	# tall map hugs the top and leaves the strip whatever is left.
+	var spare := H - 3.0 - size.y - STRIP_MAX
+	map_origin = Vector2(RAIL_L + 4.0 + (avail.x - size.x) / 2.0, 3.0 + maxf(0.0, spare / 2.0))
 
 
 func _process(delta: float) -> void:
@@ -112,7 +117,7 @@ func _handle_events() -> void:
 			"attacked":
 				var id: int = e["cat"]
 				match int(e["kind"]):
-					0, 3:
+					0, 3, 5:
 						swing[id] = 1.0
 					4:
 						swing[id] = 1.0
@@ -425,8 +430,60 @@ func _draw_map() -> void:
 		draw_line(cp(Vector2(0, y)), cp(Vector2(w, y)), gc, 1.4 if strong else 1.0)
 
 
+func _full_name(k: int) -> String:
+	return "Sniper Cookie" if k == SNIPER else "%s Cat" % KIND_NAMES[k]
+
+
+func _draw_cookie(c: Vector2, s: float, m: String) -> void:
+	# The Sniper Cookie: a chocolate-chip cookie with a green headband.
+	var k := SNIPER
+	var pts := PackedVector2Array()
+	for i in 24:   # a slightly bumpy edge, like a real cookie
+		var a := TAU * i / 24.0
+		var rr := (15.0 + (0.9 if i % 3 == 0 else 0.0)) * s
+		pts.append(c + Vector2(cos(a), sin(a)) * rr)
+	draw_colored_polygon(pts, FUR[k])
+	pts.append(pts[0])
+	draw_polyline(pts, DARK[k], 1.4)
+	_ellipse(c + Vector2(-3, -3) * s, Vector2(9, 7) * s, INNER[k])
+	for chip in [Vector2(-9, 4), Vector2(8, 6), Vector2(1, 10), Vector2(10, -4), Vector2(-10, -5), Vector2(-3, 7)]:
+		_ellipse(c + chip * s, Vector2(2.1, 1.7) * s, Color("#4A2A12"))
+	# headband
+	draw_line(c + Vector2(-13.5, -7) * s, c + Vector2(13.5, -7) * s, Color("#3B6D11"), 3.2 * s)
+	draw_line(c + Vector2(13, -7) * s, c + Vector2(18, -3) * s, Color("#3B6D11"), 2.0 * s)
+	draw_line(c + Vector2(13, -7) * s, c + Vector2(17, -10) * s, Color("#3B6D11"), 2.0 * s)
+	# face
+	for side in [-1.0, 1.0]:
+		if m == "scared":
+			draw_circle(c + Vector2(5 * side, -1) * s, 3.4 * s, Color.WHITE)
+			draw_circle(c + Vector2(5 * side, -1) * s, 1.4 * s, INK)
+		else:
+			draw_circle(c + Vector2(5 * side, -1) * s, 2.1 * s, INK)
+			draw_circle(c + Vector2(5 * side + 0.7, -1.8) * s, 0.7 * s, Color.WHITE)
+	draw_arc(c + Vector2(0, 3) * s, 3.0 * s, 0.3, PI - 0.3, 10, INK, 1.2 * s)
+
+
+func _draw_rifle(c: Vector2, aim: float, s: float, sw: float) -> void:
+	# A sniper rifle held across the cookie, pointing at the target.
+	var d := Vector2(cos(aim), sin(aim))
+	var n := Vector2(-d.y, d.x)
+	if d.x < 0.0:
+		n = -n   # keep the scope on top
+	var grip := c + Vector2(0, 7) * s - d * (sw * 3.0 * s)   # recoil
+	var muzzle := grip + d * 24.0 * s
+	draw_line(grip - d * 8.0 * s, grip + d * 2.0 * s, Color("#7A4A1E"), 5.0 * s)   # stock
+	draw_line(grip, muzzle, Color("#2C2C2A"), 2.6 * s)                              # barrel
+	draw_line(grip + d * 3.0 * s - n * 3.2 * s, grip + d * 11.0 * s - n * 3.2 * s, Color("#444441"), 3.0 * s)  # scope
+	draw_circle(grip + d * 11.0 * s - n * 3.2 * s, 1.2 * s, Color("#85B7EB"))
+	if sw > 0.6:
+		_star(muzzle + d * 3.0 * s, 4.5 * s * sw, Color("#FAC775"))
+
+
 func _draw_cat_face(c: Vector2, s: float, k: int, m: String) -> void:
 	# A cat head centred at c, s = scale (1.0 ~ 40px wide).
+	if k == SNIPER:
+		_draw_cookie(c, s, m)
+		return
 	var fur: Color = FUR[k]
 	var dark: Color = DARK[k]
 	var inner: Color = INNER[k]
@@ -534,9 +591,10 @@ func _draw_cats() -> void:
 		var tile := Vector2(cats[i + 2], cats[i + 3])
 		var aim: float = cats[i + 4]
 		var centre := cp(tile + Vector2(1, 1))
-		if id == selected:
+		if id == selected and cats[i + 7] < WHOLE_MAP:
 			draw_arc(centre, cats[i + 7] * CELL_PX * map_scale, 0, TAU, 64, DARK[k], 2.0)
 			draw_circle(centre, cats[i + 7] * CELL_PX * map_scale, Color(FUR[k], 0.12))
+		if id == selected:
 			draw_rect(Rect2(cp(tile), Vector2(2, 2) * CELL_PX * map_scale), Color.WHITE, false, 2.0)
 		var m := ""
 		if mood.has(id):
@@ -556,6 +614,8 @@ func _draw_cats() -> void:
 			_draw_arm(centre + Vector2(7, 6) * s, aim - (sw * 1.1 if a == 1 else 0.0), s, k, "" if (a == 1 and sw > 0.4) else "star", goose)
 			if goose and m == "honk":
 				_text(centre + Vector2(-20, -22) * s, "HONK!", int(11 * s * 1.4), INK)
+		elif k == SNIPER:
+			_draw_rifle(centre, aim, s, sw)
 		elif k == 2 and m == "sneeze":
 			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
 
@@ -676,6 +736,11 @@ func _draw_projectiles() -> void:
 			2:
 				var n := Vector2(-dir.y, dir.x) * 3.0 * map_scale
 				draw_colored_polygon(PackedVector2Array([pos + dir * 6 * map_scale, pos - dir * 4 * map_scale + n, pos - dir * 4 * map_scale - n]), FUR[1])
+			4:
+				# Sniper Cookie tracer: from the cookie (dx, dy) to the bloon
+				var f: float = p[i + 5]
+				draw_line(cp(dir), pos, Color(1.0, 0.95, 0.7, 0.9 * (1.0 - f)), 2.0)
+				draw_circle(pos, 4.0 * map_scale * (1.0 - f), Color(1.0, 0.85, 0.4, 0.8))
 			3:
 				var f: float = p[i + 5]
 				var lift := 60.0 * 4.0 * f * (1.0 - f) * map_scale
@@ -722,14 +787,15 @@ func _draw_placing() -> void:
 		var centre := cp(Vector2(t) + Vector2(1, 1))
 		var r: float = game.cat_range(placing) * CELL_PX * map_scale
 		var col := Color("#1D9E75") if ok else Color("#E24B4A")
-		draw_circle(centre, r, Color(col, 0.12))
-		draw_arc(centre, r, 0, TAU, 64, col, 2.0)
+		if game.cat_range(placing) < WHOLE_MAP:   # the sniper reaches everywhere
+			draw_circle(centre, r, Color(col, 0.12))
+			draw_arc(centre, r, 0, TAU, 64, col, 2.0)
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), Color(col, 0.5))
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
 		_draw_cat_face(centre, map_scale, placing, "")
-	var msg := "Drag the %s Cat onto a green spot" % KIND_NAMES[placing]
+	var msg := "Drag the %s onto a green spot" % _full_name(placing)
 	if desktop:
-		msg = "Place the %s Cat on a green spot · right-click or Esc to cancel" % KIND_NAMES[placing]
+		msg = "Place the %s on a green spot · right-click or Esc to cancel" % _full_name(placing)
 	# the hint lives in the strip under the map
 	var br := _strip(Color("#0F6E56"))
 	_text(Vector2(br.position.x + 10.0, br.position.y + br.size.y / 2.0 + 4.5), msg, 13, Color("#085041"))
@@ -798,7 +864,7 @@ func _draw_bar() -> void:
 	hits.append([sr, "settings", null])
 	# cat shop: 2 columns x 3 rows under the buttons
 	var cw := (rw - 6.0) / 2.0
-	for k in 5:
+	for k in KIND_NAMES.size():
 		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), 130 + (k / 2) * 86), Vector2(cw, 80))
 		var afford: bool = game.money() >= game.cat_cost(k)
 		var sel := placing == k
@@ -860,7 +926,7 @@ func _draw_note() -> void:
 func _strip(border: Color) -> Rect2:
 	# The one-line strip under the map, for hints and round comments.
 	var top := map_origin.y + map_px.y * map_scale + 2.0
-	var r := Rect2(Vector2(map_origin.x, top), Vector2(map_px.x * map_scale, H - top - 1.0))
+	var r := Rect2(Vector2(map_origin.x, top), Vector2(map_px.x * map_scale, minf(H - top - 1.0, STRIP_MAX)))
 	_box(r, Color.WHITE, border)
 	return r
 
@@ -934,7 +1000,7 @@ func _draw_card() -> void:
 	_box(card, Color.WHITE, DARK[k], 2.0)
 	hits.append([card, "noop", null])
 	_draw_cat_face(pos + Vector2(20, 24), 0.7, k, "")
-	_text(pos + Vector2(40, 30), "%s Cat" % KIND_NAMES[k], 17, INK)
+	_text(pos + Vector2(40, 30), _full_name(k), 17, INK)
 	var close := Rect2(pos + Vector2(170, 6), Vector2(36, 36))
 	_box(close, Color.WHITE, Color("#D3D1C7"))
 	draw_line(close.get_center() + Vector2(-6, -6), close.get_center() + Vector2(6, 6), Color("#444441"), 2.2)

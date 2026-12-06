@@ -358,7 +358,7 @@ mod tests {
             ticks += 1;
         }
         let secs = (ticks + 1) as f32 * dt;
-        assert!((secs - 163.0 / 4.0).abs() < 0.05, "took {secs}s");
+        assert!((secs - 160.0 / 4.0).abs() < 0.05, "took {secs}s");
     }
 
     #[test]
@@ -366,7 +366,7 @@ mod tests {
         let map = Map::from_ascii(TRACK_1).unwrap();
         assert_eq!(map.point_at(0.5), (5.5, 0.5)); // entrance centre
         let end = map.route_length() - 0.5;
-        assert_eq!(map.point_at(end), (31.5, 4.5)); // exit centre
+        assert_eq!(map.point_at(end), (31.5, 1.5)); // exit centre
     }
 
     #[test]

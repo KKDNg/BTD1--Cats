@@ -51,7 +51,13 @@ pub enum ProjectileKind {
     Star,
     Fur,
     Bomb,
+    /// The Sniper Cookie's shot: it hits at once, so this is only the
+    /// tracer line, from `start` (the cookie) to `land` (the bloon).
+    Bullet,
 }
+
+/// How long the Sniper Cookie's tracer line stays on screen.
+pub const BULLET_FLASH_S: f32 = 0.12;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Projectile {
@@ -79,6 +85,8 @@ impl Projectile {
     pub fn bomb_progress(&self) -> f32 {
         if self.kind == ProjectileKind::Bomb {
             (self.t / BOMB_FLIGHT_S).min(1.0)
+        } else if self.kind == ProjectileKind::Bullet {
+            (self.t / BULLET_FLASH_S).min(1.0)
         } else {
             0.0
         }
@@ -317,6 +325,9 @@ impl Game {
                 (c.cat.kind, c.cat.centre(), c.stats())
             };
             let r2 = eff.range_cells * eff.range_cells;
+            // BTD's Full Metal Jacket rule: a Sniper Cookie that pops 4+
+            // layers can also pop frozen bloons.
+            let pops_frozen = kind == CatKind::Sniper && eff.damage >= 4;
             // Furthest-along bloon in range that this cat can affect.
             let target = self
                 .bloons
@@ -324,7 +335,7 @@ impl Game {
                 .filter(|b| {
                     let (x, y) = self.pos(b);
                     (x - centre.0).powi(2) + (y - centre.1).powi(2) <= r2
-                        && can_hit(kind, b.tier, b.frozen > 0.0)
+                        && (can_hit(kind, b.tier, b.frozen > 0.0) || pops_frozen)
                 })
                 .max_by(|a, b| a.distance.total_cmp(&b.distance))
                 .map(|b| (b.id, self.pos(b)));
@@ -404,6 +415,33 @@ impl Game {
                         pierce_left: u32::MAX,
                         hit: Vec::new(),
                     });
+                }
+                CatKind::Sniper => {
+                    // Instant hit: pop `damage` layers off the target, the
+                    // way a BTD sniper's bullet goes through layers.
+                    let id = self.id();
+                    self.projectiles.push(Projectile {
+                        id,
+                        kind: ProjectileKind::Bullet,
+                        from_cat: cat_id,
+                        x: tx,
+                        y: ty,
+                        // For a tracer, dx/dy hold where it was fired from,
+                        // so the front ends can draw the line.
+                        dx: centre.0,
+                        dy: centre.1,
+                        target: None,
+                        t: 0.0,
+                        start: centre,
+                        land: (tx, ty),
+                        pierce_left: 0,
+                        hit: Vec::new(),
+                    });
+                    for _ in 0..eff.damage {
+                        let Some(b) = self.bloons.iter_mut().find(|b| b.id == tid) else { break };
+                        b.frozen = 0.0; // the shot cracks the ice
+                        self.pop(tid);
+                    }
                 }
                 CatKind::Ice => {
                     let freeze = eff.freeze_s.unwrap_or(0.0);
@@ -529,6 +567,12 @@ impl Game {
                         done.push(p.id);
                     }
                 }
+                ProjectileKind::Bullet => {
+                    p.t += DT;
+                    if p.t >= BULLET_FLASH_S {
+                        done.push(p.id);
+                    }
+                }
                 ProjectileKind::Bomb => {
                     p.t += DT;
                     let f = (p.t / BOMB_FLIGHT_S).min(1.0);
@@ -612,8 +656,8 @@ mod tests {
     #[test]
     fn dart_cats_clear_round_one() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(2, 5)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(2, 12)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 2)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 9)).is_some());
         assert_eq!(g.money, 150);
         run_round(&mut g);
         assert_eq!(g.lives, 2323, "no reds should escape");
@@ -624,16 +668,16 @@ mod tests {
     #[test]
     fn cannot_place_on_path_or_overlap_or_broke() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(1, 8)).is_none()); // on path
-        assert!(g.place(CatKind::Dart, GridPos::new(2, 5)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(3, 6)).is_none()); // overlaps
-        assert!(g.place(CatKind::Super, GridPos::new(24, 20)).is_none()); // too expensive
+        assert!(g.place(CatKind::Dart, GridPos::new(1, 5)).is_none()); // on path
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 2)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(3, 3)).is_none()); // overlaps
+        assert!(g.place(CatKind::Super, GridPos::new(24, 14)).is_none()); // too expensive
     }
 
     #[test]
     fn upgrade_and_sell() {
         let mut g = Game::new();
-        let id = g.place(CatKind::Dart, GridPos::new(2, 5)).unwrap();
+        let id = g.place(CatKind::Dart, GridPos::new(2, 2)).unwrap();
         assert_eq!(g.upgrade(id, 1), Ok(()));
         assert_eq!(g.money, 650 - 250 - 250);
         assert_eq!(g.sell_value(id), 400);
@@ -646,10 +690,10 @@ mod tests {
     fn tack_bomb_ice_and_super_all_fire() {
         let mut g = Game::new();
         g.money = 100_000;
-        g.place(CatKind::Tack, GridPos::new(2, 5)).unwrap();
-        g.place(CatKind::Ice, GridPos::new(5, 6)).unwrap();
-        g.place(CatKind::Bomb, GridPos::new(2, 12)).unwrap();
-        g.place(CatKind::Super, GridPos::new(27, 6)).unwrap();
+        g.place(CatKind::Tack, GridPos::new(2, 2)).unwrap();
+        g.place(CatKind::Ice, GridPos::new(5, 3)).unwrap();
+        g.place(CatKind::Bomb, GridPos::new(2, 9)).unwrap();
+        g.place(CatKind::Super, GridPos::new(27, 3)).unwrap();
         let mut kinds = std::collections::HashSet::new();
         for _ in 0..8 {
             if g.phase != Phase::Idle {
@@ -669,5 +713,35 @@ mod tests {
             assert!(kinds.contains(k), "{k} never attacked: {kinds:?}");
         }
         assert_eq!(g.lives, 2323);
+    }
+
+    #[test]
+    fn sniper_cookie_hits_anywhere_through_layers() {
+        use crate::bloon::{Bloon, BloonTier};
+        let mut g = Game::new();
+        g.money = 100_000;
+        let id = g.place(CatKind::Sniper, GridPos::new(25, 14)).unwrap();
+        // A Ceramic far away at the start of the track: 2 hits per shot.
+        let mut b = Bloon::new(900, BloonTier::Ceramic);
+        b.distance = 3.0;
+        g.bloons.push(b);
+        g.cats_attack();
+        assert_eq!(g.bloons[0].hp, 8, "two layers off the clay shell");
+        // A frozen Red: plain shots bounce off the ice...
+        g.bloons.clear();
+        let mut r = Bloon::new(901, BloonTier::Red);
+        r.distance = 3.0;
+        r.frozen = 5.0;
+        g.bloons.push(r);
+        for _ in 0..200 {
+            g.cats_attack();
+        }
+        assert_eq!(g.bloons.len(), 1);
+        // ...but Choc-Chip Rounds (4 layers) pop frozen bloons.
+        g.upgrade(id, 1).unwrap();
+        for _ in 0..200 {
+            g.cats_attack();
+        }
+        assert!(g.bloons.is_empty());
     }
 }

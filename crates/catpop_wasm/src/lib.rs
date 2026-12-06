@@ -258,6 +258,7 @@ pub extern "C" fn projectiles() -> u32 {
                 ProjectileKind::Star => 1.0,
                 ProjectileKind::Fur => 2.0,
                 ProjectileKind::Bomb => 3.0,
+                ProjectileKind::Bullet => 4.0,
             };
             out.extend([k, p.x, p.y, p.dx, p.dy, p.bomb_progress()]);
         }
@@ -317,10 +318,10 @@ mod tests {
     fn plays_round_one_through_the_c_api() {
         reset();
         assert_eq!(money(), 650);
-        assert!(place(0, 2, 5) != 0);
-        assert!(place(0, 2, 12) != 0);
-        assert_eq!(can_place(0, 1, 8), 0);
-        assert_eq!(floats(route()).len(), 163 * 2);
+        assert!(place(0, 2, 2) != 0);
+        assert!(place(0, 2, 9) != 0);
+        assert_eq!(can_place(0, 1, 5), 0);
+        assert_eq!(floats(route()).len(), 160 * 2);
         assert_eq!(start_round(), 1);
         let mut n = 0;
         while phase() == 1 && n < 60 * 120 {

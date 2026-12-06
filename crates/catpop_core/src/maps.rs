@@ -13,10 +13,10 @@ mod tests {
     #[test]
     fn track_1_parses_and_routes() {
         let map = Map::from_ascii(TRACK_1).expect("map should be valid");
-        assert_eq!((map.width, map.height), (32, 24));
+        assert_eq!((map.width, map.height), (32, 17));
         assert_eq!(map.route.first(), Some(&GridPos::new(5, 0)));
-        assert_eq!(map.route.last(), Some(&GridPos::new(31, 4)));
-        assert!(!map.is_buildable(GridPos::new(5, 2)));
+        assert_eq!(map.route.last(), Some(&GridPos::new(31, 1)));
+        assert!(!map.is_buildable(GridPos::new(5, 1)));
         assert!(map.is_buildable(GridPos::new(0, 0)));
     }
 

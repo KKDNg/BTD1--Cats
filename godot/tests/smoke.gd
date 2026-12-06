@@ -5,9 +5,9 @@ extends SceneTree
 func _initialize() -> void:
 	var g := CatGame.new()
 	assert(g.money() == 650)
-	assert(g.place(0, 2, 5) != 0)
-	assert(g.place(0, 2, 12) != 0)
-	assert(not g.can_place(0, 1, 8))
+	assert(g.place(0, 2, 2) != 0)
+	assert(g.place(0, 2, 9) != 0)
+	assert(not g.can_place(0, 1, 5))
 	assert(g.start_round())
 	var n := 0
 	while g.phase() == 1 and n < 60 * 120:

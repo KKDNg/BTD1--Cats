@@ -21,15 +21,19 @@ pub enum CatKind {
     Ice,
     Bomb,
     Super,
+    /// The Sniper Cookie: a cookie with a sniper rifle. Hits the first
+    /// bloon anywhere on the map instantly, popping several layers.
+    Sniper,
 }
 
 impl CatKind {
-    pub const ALL: [CatKind; 5] = [
+    pub const ALL: [CatKind; 6] = [
         CatKind::Dart,
         CatKind::Tack,
         CatKind::Ice,
         CatKind::Bomb,
         CatKind::Super,
+        CatKind::Sniper,
     ];
 
     fn from_name(s: &str) -> Option<Self> {
@@ -39,6 +43,7 @@ impl CatKind {
             "Ice" => CatKind::Ice,
             "Bomb" => CatKind::Bomb,
             "Super" => CatKind::Super,
+            "Sniper" => CatKind::Sniper,
             _ => return None,
         })
     }
@@ -65,6 +70,8 @@ pub struct CatStats {
     pub freeze_s: Option<f32>,
     /// Only the Bomb Cat's bombs have a blast.
     pub blast_radius_cells: Option<f32>,
+    /// Layers popped per hit (only the Sniper Cookie has more than 1).
+    pub damage: u32,
 }
 
 impl CatStats {
@@ -93,6 +100,7 @@ pub fn all_stats() -> Vec<CatStats> {
                 attack_interval_s: num(4),
                 freeze_s: f.get(5).filter(|s| !s.is_empty()).map(|_| num(5)),
                 blast_radius_cells: f.get(6).filter(|s| !s.is_empty()).map(|_| num(6)),
+                damage: f.get(7).filter(|s| !s.is_empty()).map_or(1, |_| num(7) as u32),
             }
         })
         .collect()
@@ -224,14 +232,14 @@ mod tests {
     fn placement_rules() {
         let map = Map::from_ascii(TRACK_1).unwrap();
         let mut cats = vec![];
-        assert_eq!(can_place(&map, &cats, GridPos::new(2, 5)), Ok(()));
-        cats.push(Cat { kind: CatKind::Dart, at: GridPos::new(2, 5), cooldown: 0.0 });
+        assert_eq!(can_place(&map, &cats, GridPos::new(2, 2)), Ok(()));
+        cats.push(Cat { kind: CatKind::Dart, at: GridPos::new(2, 2), cooldown: 0.0 });
         // Overlapping by one cell.
-        assert_eq!(can_place(&map, &cats, GridPos::new(3, 6)), Err(PlaceError::Occupied));
+        assert_eq!(can_place(&map, &cats, GridPos::new(3, 3)), Err(PlaceError::Occupied));
         // Right next to it is fine.
-        assert_eq!(can_place(&map, &cats, GridPos::new(4, 5)), Ok(()));
+        assert_eq!(can_place(&map, &cats, GridPos::new(4, 2)), Ok(()));
         // Touching the path (column 8 is path).
-        assert_eq!(can_place(&map, &cats, GridPos::new(7, 5)), Err(PlaceError::NotGrass));
+        assert_eq!(can_place(&map, &cats, GridPos::new(7, 2)), Err(PlaceError::NotGrass));
         // Hanging off the map edge.
         assert_eq!(can_place(&map, &cats, GridPos::new(31, 0)), Err(PlaceError::NotGrass));
     }
@@ -239,7 +247,7 @@ mod tests {
     #[test]
     fn targets_the_bloon_furthest_along() {
         let map = Map::from_ascii(TRACK_1).unwrap();
-        let cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 5), cooldown: 0.0 };
+        let cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 2), cooldown: 0.0 };
         let mut near = Bloon::new(1, BloonTier::Red);
         near.distance = 10.0;
         let mut ahead = Bloon::new(2, BloonTier::Red);
@@ -252,7 +260,7 @@ mod tests {
 
     #[test]
     fn cooldown_matches_sheet() {
-        let mut cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 5), cooldown: 0.0 };
+        let mut cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 2), cooldown: 0.0 };
         let dt = 1.0 / 60.0;
         let mut shots = 0;
         for _ in 0..(60 * 30) {
