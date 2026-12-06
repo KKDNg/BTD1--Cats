@@ -6,11 +6,16 @@ extends Node2D
 # ---------------------------------------------------------------- layout
 const W := 844.0
 const H := 390.0
-const RAIL_L := 116.0            # left rail (round and upcoming bloons)
-const RAIL_R := 200.0            # right rail (money, lives, buttons, shop)
+const LEFT_W := 64.0             # left rail contents (round and upcoming bloons)
+const RIGHT_W := 148.0           # right rail contents (money, lives, buttons, shop)
+# Side margins: only what the screen needs (a phone's camera cut-out),
+# worked out in _layout(). Each rail is its contents plus that margin.
+var SAFE_L := 8.0
+var SAFE_R := 8.0
+var RAIL_L := SAFE_L + LEFT_W
+var RAIL_R := SAFE_R + RIGHT_W
 const LIFT := 56.0               # while dragging, the cat floats this far above the finger
 const TAP_RADIUS := 24.0         # taps this close to a cat select it (about Apple's 44 pt target)
-const SAFE := 52.0               # keep clear of rounded corners and the camera cut-out
 const CELL_PX := 20.0              # cell size in map-space px
 var map_scale := 1.0               # map space -> screen
 var map_origin := Vector2.ZERO     # top-left of the map on screen
@@ -84,6 +89,16 @@ func _ready() -> void:
 
 
 func _layout() -> void:
+	if OS.has_feature("mobile"):
+		# keep clear of a camera cut-out, unless the letterbox already does
+		var win := Vector2(DisplayServer.window_get_size())
+		var safe := DisplayServer.get_display_safe_area()
+		var sc := minf(win.x / W, win.y / H)
+		var side := (win.x - W * sc) / 2.0
+		SAFE_L = maxf(8.0, (safe.position.x - side) / sc + 6.0)
+		SAFE_R = maxf(8.0, (win.x - safe.end.x - side) / sc + 6.0)
+	RAIL_L = SAFE_L + LEFT_W
+	RAIL_R = SAFE_R + RIGHT_W
 	map_px = Vector2(game.map_width(), game.map_height()) * CELL_PX
 	var avail := Vector2(W - RAIL_L - RAIL_R - 8.0, H - 12.0)
 	map_scale = minf(avail.x / map_px.x, avail.y / map_px.y)
@@ -974,10 +989,10 @@ func _draw_bar() -> void:
 	draw_rect(Rect2(W - RAIL_R, 0, RAIL_R, H), PAPER)
 	draw_line(Vector2(RAIL_L, 0), Vector2(RAIL_L, H), Color("#5F5E5A"), 2.0)
 	draw_line(Vector2(W - RAIL_R, 0), Vector2(W - RAIL_R, H), Color("#5F5E5A"), 2.0)
-	var rw := RAIL_R - SAFE - 8.0
+	var rw := RIGHT_W - 8.0
 	# upcoming bloons, one column (left rail)
-	var lx := SAFE
-	var lw := RAIL_L - SAFE - 4.0   # room for the left rail's contents
+	var lx := SAFE_L
+	var lw := LEFT_W - 4.0   # room for the left rail's contents
 	_text(Vector2(lx, 96), "Upcoming", 12, Color("#5F5E5A"))
 	var up: PackedInt32Array = game.upcoming()
 	# rounds with many groups (the rainbow round has 7) squeeze to fit
@@ -1048,10 +1063,10 @@ func _draw_round() -> void:
 		return
 	var e := round_t * round_t * (3.0 - 2.0 * round_t)        # smoothstep
 	var s := lerpf(2.0, 1.0, e)
-	var bw := RAIL_L - SAFE
+	var bw := LEFT_W
 	var centre := map_origin + map_px * map_scale / 2.0
 	var box_c := Vector2(centre.x - 46.0 * s, centre.y - 34.0 * s - 14.0)
-	var box_r := Vector2(SAFE - 6.0, 12.0)
+	var box_r := Vector2(SAFE_L, 12.0)
 	var pos := box_c.lerp(box_r, e)
 	var box_w := lerpf(92.0 * s, bw, e)
 	var card_a := 1.0 - e
@@ -1064,7 +1079,7 @@ func _draw_round() -> void:
 		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var a := 1.0
 	_text(pos + Vector2(0, 13.0 * s), "Round", int(round(12.0 * s)), Color(Color("#5F5E5A"), a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
-	_text(pos + Vector2(0, 36.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(19.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
+	_text(pos + Vector2(0, 36.0 * s), "%02d / %d" % [game.round(), game.total_rounds()], int(round(17.0 * s)), Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, box_w)
 
 
 func _draw_note() -> void:
