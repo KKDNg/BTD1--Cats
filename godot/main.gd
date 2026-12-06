@@ -1009,13 +1009,15 @@ func _draw_bar() -> void:
 	var y := 128.0 - (14.0 - br)
 	for i in range(0, up.size(), 2):
 		var t: int = up[i] % 16
-		_draw_bloon(Vector2(lx + 11, y), br * (0.5 if t == FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
-		# the count shrinks to fit the narrow rail
+		# right-aligned: the count against the panel's right edge, the bloon
+		# just left of it; the count shrinks to fit the narrow rail
 		var label := "×%d" % up[i + 1]
 		var fs := int(minf(17.0, step * 0.45))
 		while fs > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > lw - 26.0:
 			fs -= 1
-		_text(Vector2(lx + 25, y + fs * 0.4), label, fs, Color("#444441"))
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_draw_bloon(Vector2(RAIL_L - 8.0 - tw - 4.0 - br, y), br * (0.5 if t == FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
+		_text(Vector2(RAIL_L - 8.0 - tw, y + fs * 0.4), label, fs, Color("#444441"))
 		y += step
 	# money and lives, stacked (right rail)
 	var rx := W - RAIL_R + 8.0
@@ -1091,9 +1093,8 @@ func _draw_round() -> void:
 	var rx_c := pos.x + box_w / 2.0 - rwid / 2.0
 	var rx_r := RAIL_L - 8.0 - rwid
 	_text(Vector2(lerpf(rx_c, rx_r, e), pos.y + 13.0 * s), "Round", rs, Color(Color("#5F5E5A"), a))
-	# "01 / 80": centred on the card; once it settles in the left panel the
-	# three parts line up over the Upcoming list (round over the bloon
-	# pictures, "/" over the "×", total over the counts).
+	# "01 / 80": centred on the card; right-aligned once it settles in the
+	# left panel.
 	var F := int(round(16.0 * s))
 	var pa := "%02d" % game.round()
 	var pc := str(game.total_rounds())
@@ -1103,11 +1104,10 @@ func _draw_round() -> void:
 	var wc := font.get_string_size(pc, HORIZONTAL_ALIGNMENT_LEFT, -1, F).x
 	var mid := pos.x + box_w / 2.0
 	var start := mid - (wa + g + wb + g + wc) / 2.0
-	var wx := font.get_string_size("×", HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	var ny := pos.y + 36.0 * s
-	var xa := lerpf(start + wa / 2.0, SAFE_L + 11.0, e) - wa / 2.0
-	var xb := lerpf(start + wa + g + wb / 2.0, SAFE_L + 25.0 + wx / 2.0, e) - wb / 2.0
-	var xc := lerpf(start + wa + g + wb + g, SAFE_L + 25.0 + wx, e)
+	var xa := lerpf(start, RAIL_L - 8.0 - (wa + g + wb + g + wc), e)
+	var xb := xa + wa + g
+	var xc := xb + wb + g
 	_text(Vector2(xa, ny), pa, F, Color(INK, a))
 	_text(Vector2(xb, ny), "/", F, Color(INK, a))
 	_text(Vector2(xc, ny), pc, F, Color(INK, a))

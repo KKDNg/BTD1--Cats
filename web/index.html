@@ -649,18 +649,16 @@ function drawRound() {
   ctx.font = `600 ${Math.round(12 * s)}px system-ui, sans-serif`;
   const rwid = ctx.measureText("Round").width;
   txt("Round", bx + (RAIL_L / 2 - 8 - rwid / 2) * e, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
-  // "01 / 80": centred on the card; once it settles in the left panel the
-  // three parts line up over the Upcoming list (round over the bloon
-  // pictures, "/" over the "×", total over the counts).
+  // "01 / 80": centred on the card; right-aligned once it settles in the
+  // left panel.
   const F = Math.round(16 * s), a = String(G.round()).padStart(2, "0"), b = "/", c = String(G.total_rounds());
   ctx.font = `700 ${F}px system-ui, sans-serif`;
   const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width, wc = ctx.measureText(c).width, g = ctx.measureText(" ").width;
   const start = bx - (wa + g + wb + g + wc) / 2;
-  ctx.font = "700 17px system-ui, sans-serif"; const wx = ctx.measureText("×").width;
-  const L = (p, q) => p + (q - p) * e, y = py + 36 * s;
-  txt(a, L(start + wa / 2, SAFE_L + 11), y, F, INK, "center", 700);
-  txt(b, L(start + wa + g + wb / 2, SAFE_L + 25 + wx / 2), y, F, INK, "center", 700);
-  txt(c, L(start + wa + g + wb + g, SAFE_L + 25 + wx), y, F, INK, "left", 700);
+  const right = RAIL_L - 8 - (wa + g + wb + g + wc), x0 = start + (right - start) * e, y = py + 36 * s;
+  txt(a, x0, y, F, INK, "left", 700);
+  txt(b, x0 + wa + g, y, F, INK, "left", 700);
+  txt(c, x0 + wa + g + wb + g, y, F, INK, "left", 700);
   ctx.globalAlpha = 1;
 }
 
@@ -698,12 +696,14 @@ function drawBar() {
   const br = Math.min(11, step * 0.32);
   let y = 128 - (14 - br);
   for (let i = 0; i < up.length; i += 2) {
-    bloon(lx + 11, y, br * (up[i] % 16 === FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
-    // the count shrinks to fit the narrow rail
+    // right-aligned: the count against the panel's right edge, the bloon
+    // just left of it; the count shrinks to fit the narrow rail
     const label = "×" + up[i+1]; let fs = Math.floor(Math.min(17, step * 0.45));
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
     while (fs > 9 && ctx.measureText(label).width > lw - 26) { fs--; ctx.font = `700 ${fs}px system-ui, sans-serif`; }
-    txt(label, lx + 25, y + fs * 0.4, fs, "#444441", "left", 700); y += step;
+    const tw = ctx.measureText(label).width;
+    bloon(RAIL_L - 8 - tw - 4 - br, y, br * (up[i] % 16 === FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
+    txt(label, RAIL_L - 8, y + fs * 0.4, fs, "#444441", "right", 700); y += step;
   }
   const rx = W - RAIL_R + 8;
   ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
