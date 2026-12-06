@@ -634,7 +634,7 @@ function drawRound() {
   if (G.phase() >= 2) return;
   const e = roundT * roundT * (3 - 2 * roundT), s = 2 - e;
   const cx = mapOX + MW * mapScale / 2, cy = mapOY + MH * mapScale / 2;
-  const bx = cx + (SAFE_L + LEFT_W / 2 - cx) * e;   // block centre x
+  const bx = cx + (RAIL_L / 2 - cx) * e;   // block centre x ("Round" centres in the whole left panel)
   const py = (cy - 34 * s - 14) + (12 - (cy - 34 * s - 14)) * e;
   const cardA = 1 - e;
   if (cardA > 0.01) {
@@ -688,7 +688,7 @@ function drawBar() {
   line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
   const rw = RIGHT_W - 8, lx = SAFE_L;
   const lw = LEFT_W - 4;   // room for the left rail's contents
-  txt("Upcoming", lx + LEFT_W / 2, 96, 12, "#5F5E5A", "center");
+  txt("Upcoming", RAIL_L / 2, 96, 12, "#5F5E5A", "center");
   const up = floats(G.upcoming());
   // rounds with many groups (the rainbow round has 7) squeeze to fit
   const n = Math.max(1, up.length / 2), step = Math.min(54, (H - 128 - 6) / n);

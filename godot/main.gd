@@ -1000,7 +1000,7 @@ func _draw_bar() -> void:
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE_L
 	var lw := LEFT_W - 4.0   # room for the left rail's contents
-	_text(Vector2(lx, 96), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, LEFT_W)
+	_text(Vector2(0, 96), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, RAIL_L)
 	var up: PackedInt32Array = game.upcoming()
 	# rounds with many groups (the rainbow round has 7) squeeze to fit
 	var n := maxi(1, up.size() / 2)
@@ -1070,10 +1070,10 @@ func _draw_round() -> void:
 		return
 	var e := round_t * round_t * (3.0 - 2.0 * round_t)        # smoothstep
 	var s := lerpf(2.0, 1.0, e)
-	var bw := LEFT_W
+	var bw := RAIL_L   # "Round" centres in the whole left panel
 	var centre := map_origin + map_px * map_scale / 2.0
 	var box_c := Vector2(centre.x - 46.0 * s, centre.y - 34.0 * s - 14.0)
-	var box_r := Vector2(SAFE_L, 12.0)
+	var box_r := Vector2(0.0, 12.0)
 	var pos := box_c.lerp(box_r, e)
 	var box_w := lerpf(92.0 * s, bw, e)
 	var card_a := 1.0 - e
