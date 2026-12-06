@@ -17,6 +17,23 @@ use catpop_core::upgrade::{self, effective, Effective};
 use catpop_core::{Bought, CatKind, Game, GridPos, Phase, DT};
 
 /// The cats the bot will buy.
+/// How much single-target damage counts next to crowd popping.
+const BOSS_WEIGHT: f32 = 0.0;   // off: it made the bot worse overall (try BOT_BOSS=3)
+/// Saves for something only if it beats what's affordable by this much.
+const SAVE_FOR: f32 = 0.0;   // 0 = always save up for the best thing
+
+fn env_or(name: &str, default: f32) -> f32 {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+fn save_for() -> f32 {
+    static V: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *V.get_or_init(|| env_or("BOT_SAVE_FOR", SAVE_FOR))
+}
+fn boss_weight() -> f32 {
+    static V: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *V.get_or_init(|| env_or("BOT_BOSS", BOSS_WEIGHT))
+}
+
 const KINDS: [CatKind; 5] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
 
 /// How the bot did in one round.
@@ -38,6 +55,7 @@ pub struct Bot {
     tiles: Vec<GridPos>,
 }
 
+#[derive(Clone, Copy)]
 enum Action {
     Place(CatKind, GridPos),
     Upgrade(u32, u8),
@@ -70,7 +88,8 @@ impl Bot {
         n as f32 * 0.25
     }
 
-    /// Bloons popped per second if there were always targets.
+    /// Rough attack power per second: bloons popped if there were always
+    /// targets, plus a bonus for hitting one big bloon hard.
     fn power(kind: CatKind, e: &Effective) -> f32 {
         use catpop_core::Special as S;
         let d = e.damage as f32;
@@ -88,7 +107,14 @@ impl Bot {
             CatKind::Ice => 0.0,
             CatKind::Sniper => d,
         };
-        per_attack / e.attack_interval_s
+        // Hits on one bloon per attack: what matters against Ceramics and
+        // Fish Blimps, where pierce and splash don't help much.
+        let single = match kind {
+            CatKind::Dart if e.special(S::TripleDarts) => 3.0 * d,
+            CatKind::Ice => 0.0,
+            _ => d,
+        };
+        (per_attack + boss_weight() * single) / e.attack_interval_s
     }
 
     /// Rough popping power of a cat of `kind` with stats `e` at `centre`.
@@ -99,10 +125,16 @@ impl Bot {
     }
 
     fn best_action(&self, g: &Game) -> Option<(u32, Action)> {
+        // Best value per coin overall, and best among what we can afford now.
+        let money = g.money;
         let mut best: Option<(f32, u32, Action)> = None;
+        let mut best_now: Option<(f32, u32, Action)> = None;
         let mut consider = |value: f32, cost: u32, a: Action| {
             if value > 0.0 && best.as_ref().is_none_or(|b| value > b.0) {
                 best = Some((value, cost, a));
+            }
+            if value > 0.0 && cost <= money && best_now.as_ref().is_none_or(|b| value > b.0) {
+                best_now = Some((value, cost, a));
             }
         };
         for kind in KINDS {
@@ -151,7 +183,12 @@ impl Bot {
                 consider(gain / up.cost as f32, up.cost, Action::Upgrade(c.id, slot));
             }
         }
-        best.map(|(_, cost, a)| (cost, a))
+        // Save up for the best thing only if it's much better than anything
+        // affordable right now.
+        match (best, best_now) {
+            (Some(b), Some(n)) if n.0 * save_for() >= b.0 => Some((n.1, n.2)),
+            (b, _) => b.map(|(_, cost, a)| (cost, a)),
+        }
     }
 
     /// Spend money on the best options until the best one costs too much.

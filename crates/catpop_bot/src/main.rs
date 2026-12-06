@@ -120,6 +120,14 @@ fn report(path: Option<&str>) {
     while g.phase == Phase::Idle {
         let r = bot.play_round(&mut g);
         println!("{:5} {:5} {:6} {:6} {:5} {:5.0}", r.round, r.lives_lost, r.lives, r.money, r.cats, r.seconds);
+        if r.game_over || (r.round % 20 == 0 && std::env::var("BOT_CATS").is_ok()) {
+            // what the bot has built, as kind:tiers counts
+            let mut seen: std::collections::BTreeMap<String, u32> = Default::default();
+            for c in &g.cats {
+                *seen.entry(format!("{:?}:{}-{}", c.cat.kind, c.bought.p1, c.bought.p2)).or_default() += 1;
+            }
+            println!("  cats: {seen:?}");
+        }
         if r.game_over {
             println!("GAME OVER at round {}", r.round);
             return;

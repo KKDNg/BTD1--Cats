@@ -1,5 +1,5 @@
 # Synced from the "Rounds" tab of the BTD1 Reference sheet.
-# Bloon counts tuned by the balance bot (crates/catpop_bot) against BTD5 round difficulty.
+# Bloon counts tuned by the balance bot (crates/catpop_bot) to BTD5 Medium round sizes.
 # One row per group of bloons. gap_s = time between bloons, delay_s = pause before the group.
 # "Black/Yellow" = the group takes turns; "Regrow Green" = heart-shaped Regrow bloons.
 round,group,bloon,count,gap_s,delay_s
@@ -10,7 +10,7 @@ round,group,bloon,count,gap_s,delay_s
 5,1,Orange/Red,38,0.58,0
 6,1,Orange/Red,44,0.29,0
 7,1,Yellow,26,0.95,0
-8,1,Yellow,20,0.57,0
+8,1,Yellow,30,0.57,0
 9,1,Yellow/Orange/Red,66,0.56,0
 10,1,Yellow/Orange/Red,63,0.28,0
 11,1,Green,30,0.92,0
@@ -38,9 +38,9 @@ round,group,bloon,count,gap_s,delay_s
 33,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.44,0
 34,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.22,0
 35,1,Rainbow,20,0.72,0
-36,1,Rainbow,15,0.43,0
+36,1,Rainbow,25,0.43,0
 37,1,Rainbow/White/Black/Violet,68,0.42,0
-38,1,Rainbow/White/Black/Violet/Indigo/Blue,78,0.21,0
+38,1,Rainbow/White/Black/Violet/Indigo/Blue,132,0.21,0
 39,1,Black/Yellow,242,0.19,0
 40,1,Regrow Green,409,0.11,0
 41,1,Regrow Blue,233,0.19,0
@@ -57,9 +57,9 @@ round,group,bloon,count,gap_s,delay_s
 49,1,Black,202,0.13,0
 49,2,Violet,304,0.06,0
 50,1,Ceramic,55,0.6,0
-51,1,Ceramic,21,0.35,0
+51,1,Ceramic,39,0.35,0
 52,1,Ceramic/Rainbow/Violet,84,0.35,0
-53,1,Ceramic/Rainbow/Black/White,112,0.17,0
+53,1,Ceramic/Rainbow/Black/White,124,0.17,0
 54,1,Black/White,466,0.1,0
 55,1,Yellow,593,0.04,0
 55,2,Orange,237,0.04,0
@@ -70,36 +70,36 @@ round,group,bloon,count,gap_s,delay_s
 58,1,Violet/Indigo/Blue/Green/Yellow/Orange/Red,679,0.04,0
 58,2,Violet/Indigo/Blue/Green/Yellow/Orange/Red,679,0.04,2
 59,1,Red,8,0.84,0
-59,2,Ceramic,28,0.16,0
+59,2,Ceramic,52,0.16,0
 60,1,Fish Blimp,1,0.52,0
-61,1,Fish Blimp,7,0.81,0
-62,1,Fish Blimp,6,0.8,0
-62,2,Ceramic/Rainbow,14,0.3,2
-63,1,Fish Blimp,5,0.29,0
-63,2,Ceramic,16,0.15,0
-64,1,Regrow Ceramic,69,0.29,0
+61,1,Fish Blimp,3,0.81,0
+62,1,Fish Blimp,3,0.8,0
+62,2,Ceramic/Rainbow,8,0.3,2
+63,1,Fish Blimp,2,0.29,0
+63,2,Ceramic,8,0.15,0
+64,1,Regrow Ceramic,60,0.29,0
 65,1,Black,425,0.04,0
 65,2,White,425,0.04,1
 65,3,Black,425,0.04,1
-66,1,Regrow Orange/Black,1846,0.04,0
+66,1,Regrow Orange/Black,2090,0.04,0
 67,1,Rainbow/Ceramic,142,0.14,0
 68,1,Fish Blimp,1,0.45,0
 68,2,Blue/Indigo,1248,0.04,2
 69,1,Regrow Rainbow,301,0.15,0
-70,1,Fish Blimp,9,0.69,0
-70,2,Ceramic,18,0.26,0
-71,1,Red/Green,1196,0.04,0
-71,2,White,598,0.04,1
-72,1,Regrow Red/Orange/Yellow,1872,0.04,0
-73,1,Fish Blimp,15,0.65,0
-73,2,Blue/Indigo/White,75,0.24,3
-74,1,Black/White,314,0.11,0
-74,2,Ceramic,94,0.11,0
-75,1,Regrow Ceramic,159,0.23,0
-76,1,Regrow Rainbow,498,0.09,0
-77,1,Ceramic,158,0.11,0
-78,1,Ceramic/Rainbow/White/Black/Violet,560,0.05,0
-78,2,Ceramic/Rainbow/White/Black/Violet,560,0.04,2
+70,1,Fish Blimp,5,0.69,0
+70,2,Ceramic,10,0.26,0
+71,1,Red/Green,1274,0.04,0
+71,2,White,637,0.04,1
+72,1,Regrow Red/Orange/Yellow,2139,0.04,0
+73,1,Fish Blimp,7,0.65,0
+73,2,Blue/Indigo/White,36,0.24,3
+74,1,Black/White,364,0.1,0
+74,2,Ceramic,109,0.1,0
+75,1,Regrow Ceramic,119,0.23,0
+76,1,Regrow Rainbow,474,0.1,0
+77,1,Ceramic,275,0.11,0
+78,1,Ceramic/Rainbow/White/Black/Violet,660,0.05,0
+78,2,Ceramic/Rainbow/White/Black/Violet,660,0.04,2
 79,1,Red,20,0.36,0
-80,1,Fish Blimp,12,0.21,0
-80,2,Regrow Ceramic,29,0.1,2
+80,1,Fish Blimp,8,0.21,0
+80,2,Regrow Ceramic,21,0.1,2
