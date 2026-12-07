@@ -28,12 +28,14 @@ const DARK := [Color("#854F0B"), Color("#5F5E5A"), Color("#185FA5"), Color("#2C2
 const INNER := [Color("#FAC775"), Color("#F1EFE8"), Color("#B5D4F4"), Color("#888780"), Color("#FBEAF0"), Color("#F2C98A"), Color("#EEEDFE"), Color("#F5E9D3")]
 const TIER_COLORS := [Color("#E24B4A"), Color("#EF9F27"), Color("#FAC775"), Color("#639922"),
 	Color("#378ADD"), Color("#534AB7"), Color("#D4537E"), Color("#2C2C2A"), Color("#F1EFE8"),
-	Color("#D4537E"), Color("#C4733B"), Color("#5B8DB8")]
+	Color("#D4537E"), Color("#C4733B"), Color("#5B8DB8"), Color("#D99A45")]
 const TIER_NAMES := ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Black", "White",
-	"Rainbow", "Ceramic", "Fish Blimp"]
+	"Rainbow", "Ceramic", "Fish Blimp", "Dino Nugget"]
 const RAINBOW_TIER := 9
 const CERAMIC_TIER := 10
 const FISH_TIER := 11
+const NUGGET_TIER := 12
+const NUGGET_HITS := 700
 const SNIPER := 5
 const YARN := 6
 const WHIP := 7
@@ -145,7 +147,16 @@ func _handle_events() -> void:
 						mood[id] = ["sneeze", 0.6]
 			"popped":
 				var tier: int = e["tier"]
-				_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.25, TIER_COLORS[tier])
+				if tier == NUGGET_TIER:
+					_fx("crumbs", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.35, Color("#C78535"))
+				else:
+					_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.25, TIER_COLORS[tier])
+			"roar":
+				_fx("roar", Vector2(e["x"], e["y"]) * CELL_PX, 3.0 * CELL_PX, 0.8, Color("#E24B4A"))
+			"stomp":
+				_fx("stomp", Vector2(e["x"], e["y"]) * CELL_PX, 2.5 * CELL_PX, 0.5, Color("#8A5A1E"))
+			"splat":
+				_fx("splat", Vector2(e["x"], e["y"]) * CELL_PX, 1.2 * CELL_PX, 4.0, Color("#C0281E"))
 			"froze":
 				_fx("frost", Vector2(e["x"], e["y"]) * CELL_PX, e["radius"] * CELL_PX, 0.45, Color("#B5D4F4"))
 			"blast":
@@ -383,6 +394,7 @@ func _draw() -> void:
 	hits.clear()
 	_draw_map()
 	_draw_cats()
+	_draw_effects(true)
 	_draw_bloons()
 	_draw_projectiles()
 	_draw_effects()
@@ -752,6 +764,9 @@ func _draw_cats() -> void:
 
 
 func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false, hp := 1.0, heading := 0.0, show_hits := false) -> void:
+	if tier == NUGGET_TIER:
+		_draw_nugget(c, r * 4.0, heading, hp, show_hits)
+		return
 	if tier == FISH_TIER:
 		_draw_fish(c, r * 2.4, heading, hp, show_hits)
 		return
@@ -831,6 +846,47 @@ func _draw_fish(c: Vector2, l: float, heading: float, hp: float, show_hits := fa
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, bh)), Color("#E24B4A"))
 	draw_rect(bar, Color(0, 0, 0, 0.7), false, 1.0)
 	_hits_text(bar.get_center(), roundi(hp * FISH_HITS), bh * 0.95)
+
+
+const NUGGET_SHAPE := [   # a T-rex side view, facing right, about 2 x 1.4 units
+	Vector2(-1.0, 0.1), Vector2(-0.5, -0.25), Vector2(0.15, -0.35), Vector2(0.3, -0.68), Vector2(0.62, -0.74),
+	Vector2(0.95, -0.6), Vector2(0.96, -0.42), Vector2(0.5, -0.36), Vector2(0.42, -0.08), Vector2(0.6, 0.0),
+	Vector2(0.56, 0.08), Vector2(0.38, 0.06), Vector2(0.3, 0.25), Vector2(0.32, 0.62), Vector2(0.08, 0.62),
+	Vector2(0.06, 0.36), Vector2(-0.22, 0.36), Vector2(-0.24, 0.62), Vector2(-0.46, 0.62), Vector2(-0.5, 0.3),
+	Vector2(-0.72, 0.24)]
+
+
+func _draw_nugget(c: Vector2, l: float, heading: float, hp: float, show_hits := false) -> void:
+	# The Dino Nugget boss: a golden-brown T-rex chicken nugget, facing the
+	# way it walks. While its crispy coating holds (the first 100 hits) the
+	# breading is thick and crumbly.
+	var f := -1.0 if cos(heading) < 0.0 else 1.0
+	var pts := PackedVector2Array()
+	for p in NUGGET_SHAPE:
+		pts.append(c + Vector2(p.x * f, p.y) * l)
+	var crust := hp > 600.0 / NUGGET_HITS
+	draw_colored_polygon(pts, Color("#D99A45"))
+	pts.append(pts[0])
+	draw_polyline(pts, Color("#8A5A1E"), 3.0 if crust else 1.8)
+	# toasted speckles
+	for k in 14:
+		var sp := Vector2(fposmod(k * 0.37, 1.2) - 0.6, fposmod(k * 0.53, 0.7) - 0.3)
+		draw_circle(c + Vector2(sp.x * f, sp.y) * l, l * 0.035, Color("#A8682A") if k % 2 else Color("#F2C27A"))
+	if crust:   # crumbly bumps along the back
+		for k in 6:
+			var q: Vector2 = NUGGET_SHAPE[k % 4 + 1].lerp(NUGGET_SHAPE[(k % 4) + 2], 0.5)
+			draw_circle(c + Vector2(q.x * f, q.y) * l, l * 0.06, Color("#C78535"))
+	# eye
+	draw_circle(c + Vector2(0.66 * f, -0.58) * l, l * 0.07, Color.WHITE)
+	draw_circle(c + Vector2(0.68 * f, -0.58) * l, l * 0.04, INK)
+	if not show_hits:
+		return
+	var bh := maxf(9.0, l * 0.22)
+	var bar := Rect2(c + Vector2(-l, -l * 0.85 - bh), Vector2(l * 2.0, bh))
+	draw_rect(bar, Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp, bh)), Color("#E24B4A"))
+	draw_rect(bar, Color(0, 0, 0, 0.7), false, 1.0)
+	_hits_text(bar.get_center(), roundi(hp * NUGGET_HITS), bh * 0.95)
 
 
 func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
@@ -916,8 +972,11 @@ func _draw_projectiles() -> void:
 				draw_circle(pos - Vector2(-3, lift + 7) * map_scale, 1.6 * map_scale, Color("#EF9F27"))
 
 
-func _draw_effects() -> void:
+func _draw_effects(under := false) -> void:
+	# under = the ketchup puddles, drawn beneath the bloons
 	for f in effects:
+		if (f[0] == "splat") != under:
+			continue
 		var t: float = f[3] / f[4]
 		var pos := mp(f[1])
 		var col: Color = f[5]
@@ -930,6 +989,31 @@ func _draw_effects() -> void:
 			"blast":
 				draw_circle(pos, max(4.0, f[2] * map_scale * t), Color(col, 0.5 * (1.0 - t)))
 				draw_arc(pos, max(4.0, f[2] * map_scale * t), 0, TAU, 32, Color("#D85A30", 1.0 - t), 2.0)
+			"crumbs":
+				for k in 5:
+					var a: float = k * 1.3 + f[2]
+					draw_circle(pos + Vector2(cos(a), sin(a)) * (6.0 + 22.0 * t) * map_scale, 2.2 * map_scale * (1.0 - t), col)
+			"roar":
+				draw_arc(pos, f[2] * map_scale * t, 0, TAU, 40, Color(col, 1.0 - t), 3.0)
+				_text(pos + Vector2(-40, -30 - 10 * t) * map_scale, "ROAR!", int(16 * map_scale), Color(col, 1.0 - t), HORIZONTAL_ALIGNMENT_CENTER, 80 * map_scale)
+			"stomp":
+				draw_arc(pos, f[2] * map_scale * t, 0, TAU, 40, Color(col, 0.8 * (1.0 - t)), 4.0)
+			"splat":
+				# KETCHUP: a red splash with droplets that stays as a puddle,
+				# fading out over its last second
+				var fade := clampf((1.0 - t) * 4.0, 0.0, 1.0)
+				var grow := minf(1.0, t * 12.0)
+				var rr: float = f[2] * map_scale * grow
+				var blob := PackedVector2Array()
+				for k in 16:
+					var a := TAU * k / 16.0
+					blob.append(pos + Vector2(cos(a), sin(a)) * rr * (0.75 + 0.25 * sin(k * 2.7)))
+				draw_colored_polygon(blob, Color(col, 0.85 * fade))
+				draw_circle(pos + Vector2(-0.2, -0.2) * rr, rr * 0.25, Color(1, 0.5, 0.45, 0.5 * fade))
+				for k in 7:
+					var a := k * 0.9 + 0.3
+					var d := rr * (1.15 + 0.35 * sin(k * 1.9)) * (1.0 + 0.3 * minf(1.0, t * 8.0))
+					draw_circle(pos + Vector2(cos(a), sin(a)) * d, rr * 0.1, Color(col, 0.85 * fade))
 			"hiss":
 				# Hissy Fit: a jagged red-orange ring bursting out of the cat
 				var rr: float = f[2] * map_scale * (0.3 + 0.7 * t)
@@ -1016,7 +1100,7 @@ func _draw_bar() -> void:
 		while fs > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > lw - 26.0:
 			fs -= 1
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		_draw_bloon(Vector2(RAIL_L - 8.0 - tw - 4.0 - br, y), br * (0.5 if t == FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
+		_draw_bloon(Vector2(RAIL_L - 8.0 - tw - 4.0 - br, y), br * (0.5 if t >= FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
 		_text(Vector2(RAIL_L - 8.0 - tw, y + fs * 0.4), label, fs, Color("#444441"))
 		y += step
 	# money and lives, stacked (right rail)

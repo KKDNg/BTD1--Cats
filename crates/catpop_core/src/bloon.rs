@@ -4,7 +4,8 @@
 //! Red to White each pop into one bloon of the tier below. The big bloons
 //! split: a Rainbow bursts into one of each colour from Violet down to Red,
 //! a Ceramic (10-hit clay shell) cracks into 2 Rainbows, and a Fish Blimp
-//! (200 hits) drops 4 Ceramics.
+//! (200 hits) drops 4 Ceramics. The Dino Nugget boss (700 hits) bursts into
+//! 4 Fish Blimps in a splat of ketchup.
 
 use crate::map::{GridPos, Map};
 
@@ -22,10 +23,12 @@ pub enum BloonTier {
     Rainbow,
     Ceramic,
     FishBlimp,
+    /// The boss: a giant T-rex chicken nugget.
+    DinoNugget,
 }
 
 impl BloonTier {
-    pub const ALL: [BloonTier; 12] = [
+    pub const ALL: [BloonTier; 13] = [
         BloonTier::Red,
         BloonTier::Orange,
         BloonTier::Yellow,
@@ -38,6 +41,7 @@ impl BloonTier {
         BloonTier::Rainbow,
         BloonTier::Ceramic,
         BloonTier::FishBlimp,
+        BloonTier::DinoNugget,
     ];
 
     pub fn name(self) -> &'static str {
@@ -54,6 +58,7 @@ impl BloonTier {
             BloonTier::Rainbow => "Rainbow",
             BloonTier::Ceramic => "Ceramic",
             BloonTier::FishBlimp => "Fish Blimp",
+            BloonTier::DinoNugget => "Dino Nugget",
         }
     }
 
@@ -75,6 +80,7 @@ impl BloonTier {
             Rainbow => &[Violet, Indigo, Blue, Green, Yellow, Orange, Red],
             Ceramic => &[Rainbow, Rainbow],
             FishBlimp => &[Ceramic, Ceramic, Ceramic, Ceramic],
+            DinoNugget => &[FishBlimp, FishBlimp, FishBlimp, FishBlimp],
         }
     }
 
@@ -83,6 +89,7 @@ impl BloonTier {
         match self {
             BloonTier::Ceramic => 10,
             BloonTier::FishBlimp => 200,
+            BloonTier::DinoNugget => 700,
             _ => 1,
         }
     }
@@ -102,7 +109,7 @@ impl BloonTier {
             Black => Some(White),
             White => Some(Rainbow),
             Rainbow => Some(Ceramic),
-            Ceramic | FishBlimp => None,
+            Ceramic | FishBlimp | DinoNugget => None,
         }
     }
 
@@ -124,6 +131,7 @@ impl BloonTier {
             BloonTier::Rainbow => 10,
             BloonTier::Ceramic => 50,
             BloonTier::FishBlimp => 500,
+            BloonTier::DinoNugget => 1500,
             t => t.layers(),
         }
     }
@@ -135,7 +143,7 @@ impl BloonTier {
 
     /// White bloons and Fish Blimps can't be frozen by the Ice Cat's sneeze.
     pub fn immune_to_freeze(self) -> bool {
-        matches!(self, BloonTier::White | BloonTier::FishBlimp)
+        matches!(self, BloonTier::White | BloonTier::FishBlimp | BloonTier::DinoNugget)
     }
 
     /// Speed in grid cells per second, from the Bloons tab of the design
@@ -155,6 +163,7 @@ impl BloonTier {
             Rainbow => 8.0,
             Ceramic => 6.0,
             FishBlimp => 4.0,
+            DinoNugget => 3.0,
         }
     }
 }
@@ -186,6 +195,11 @@ pub struct Bloon {
     /// Frozen by an Ice Cat with Shatter: popping it while frozen pops the
     /// bloons around it too.
     pub shatter: bool,
+    /// Seconds of 1.5x speed left (a Dino Nugget's roar).
+    pub rush: f32,
+    /// Dino Nugget only: seconds since it last roared / stomped.
+    pub roar_t: f32,
+    pub stomp_t: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,7 +221,7 @@ pub enum Popped {
 
 impl Bloon {
     pub fn new(id: u32, tier: BloonTier) -> Self {
-        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits(), slow: 0.0, shatter: false }
+        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits(), slow: 0.0, shatter: false, rush: 0.0, roar_t: 0.0, stomp_t: 0.0 }
     }
 
     pub fn new_regrow(id: u32, tier: BloonTier) -> Self {
@@ -246,8 +260,9 @@ impl Bloon {
     }
 
     pub fn advance(&mut self, dt: f32, map: &Map) -> Moved {
-        let speed = if self.slow > 0.0 { 0.5 } else { 1.0 } * self.tier.speed();
+        let speed = if self.slow > 0.0 { 0.5 } else { 1.0 } * if self.rush > 0.0 { 1.5 } else { 1.0 } * self.tier.speed();
         self.slow = (self.slow - dt).max(0.0);
+        self.rush = (self.rush - dt).max(0.0);
         self.distance += speed * dt;
         if self.distance >= map.route_length() {
             Moved::Escaped
@@ -288,6 +303,9 @@ impl Bloon {
             hp: tier.hits(),
             slow: self.slow,
             shatter: self.shatter,
+            rush: self.rush,
+            roar_t: 0.0,
+            stomp_t: 0.0,
         }
     }
 
@@ -438,6 +456,7 @@ mod tests {
         assert_eq!(Rainbow.lives_cost(), 10);
         assert_eq!(Ceramic.lives_cost(), 50);
         assert_eq!(FishBlimp.lives_cost(), 500);
+        assert_eq!((DinoNugget.layers(), DinoNugget.cash(), DinoNugget.lives_cost()), (2588, 949, 1500));
         assert!(FishBlimp.immune_to_freeze());
     }
 }

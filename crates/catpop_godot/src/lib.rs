@@ -318,6 +318,9 @@ impl CatGame {
                     "type" => "hiss", "x" => x, "y" => y, "radius" => radius,
                 },
                 Event::Honk { cat } => vdict! { "type" => "honk", "cat" => cat as i64 },
+                Event::Roar { x, y } => vdict! { "type" => "roar", "x" => x, "y" => y },
+                Event::Stomp { x, y } => vdict! { "type" => "stomp", "x" => x, "y" => y },
+                Event::Splat { x, y } => vdict! { "type" => "splat", "x" => x, "y" => y },
                 Event::Escaped { tier, lives_lost } => vdict! {
                     "type" => "escaped", "tier" => tier_index(tier), "lives_lost" => lives_lost as i64,
                 },

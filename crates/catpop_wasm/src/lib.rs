@@ -275,7 +275,7 @@ pub extern "C" fn projectiles() -> u32 {
 /// Events since the last call, 4 floats each: [type, a, b, c].
 /// 1 round_started(round), 2 round_cleared(round, bonus), 3 attacked(cat, kind),
 /// 4 popped(x, y, tier), 5 froze(x, y, r), 6 blast(x, y, r),
-/// 7 escaped(tier, lives), 8 won, 9 lost, 10 hiss(x, y, r), 11 honk(cat).
+/// 7 escaped(tier, lives), 8 won, 9 lost, 10 hiss(x, y, r), 11 honk(cat), 12 roar(x, y), 13 stomp(x, y), 14 splat(x, y).
 #[unsafe(no_mangle)]
 pub extern "C" fn take_events() -> u32 {
     let v = with(|g| {
@@ -293,6 +293,9 @@ pub extern "C" fn take_events() -> u32 {
                 Event::Lost => [9.0, 0.0, 0.0, 0.0],
                 Event::Hiss { x, y, radius } => [10.0, x, y, radius],
                 Event::Honk { cat } => [11.0, cat as f32, 0.0, 0.0],
+                Event::Roar { x, y } => [12.0, x, y, 0.0],
+                Event::Stomp { x, y } => [13.0, x, y, 0.0],
+                Event::Splat { x, y } => [14.0, x, y, 0.0],
             });
         }
         out

@@ -28,10 +28,10 @@ const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1","#D9A05B","#CECBF
 const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534AB7","#8A6A3E"];
 const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0","#F2C98A","#EEEDFE","#F5E9D3"];
 const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8",
-              "#D4537E","#C4733B","#5B8DB8"];   // ..., Rainbow, Ceramic, Fish Blimp
+              "#D4537E","#C4733B","#5B8DB8","#D99A45"];   // ..., Rainbow, Ceramic, Fish Blimp, Dino Nugget
 const SNIPER = 5, YARN = 6, WHIP = 7, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
 const fullName = k => k === SNIPER ? "Sniper Cookie" : k === YARN ? "Yarn Ball Cat" : `${KIND_NAMES[k]} Cat`;
-const RAINBOW_TIER = 9, CERAMIC_TIER = 10, FISH_TIER = 11;
+const RAINBOW_TIER = 9, CERAMIC_TIER = 10, FISH_TIER = 11, NUGGET_TIER = 12, NUGGET_HITS = 700;
 const CERAMIC_HITS = 10, FISH_HITS = 200;   // must match BloonTier::hits() in bloon.rs
 const INK = "#2C2C2A", PAPER = "#F1EFE8", GREEN = "#1D9E75";
 const GOOSE_WHITE = "#FAFAF7", GOOSE_EDGE = "#8A8880", GOOSE_BEAK = "#EF9F27";
@@ -130,7 +130,10 @@ function handleEvents() {
       else if (k === 1) mood[a] = ["scared", 0.45];
       else if (k === 2) mood[a] = ["sneeze", 0.6];
     }
-    else if (t === 4) effects.push(["pop", a * CELL, b * CELL, 0, 0, 0.25, TIER[c]]);
+    else if (t === 4) effects.push(c === NUGGET_TIER ? ["crumbs", a * CELL, b * CELL, 0, 0, 0.35, "#C78535"] : ["pop", a * CELL, b * CELL, 0, 0, 0.25, TIER[c]]);
+    else if (t === 12) effects.push(["roar", a * CELL, b * CELL, 3 * CELL, 0, 0.8, "#E24B4A"]);
+    else if (t === 13) effects.push(["stomp", a * CELL, b * CELL, 2.5 * CELL, 0, 0.5, "#8A5A1E"]);
+    else if (t === 14) effects.push(["splat", a * CELL, b * CELL, 1.2 * CELL, 0, 4, "#C0281E"]);
     else if (t === 5) effects.push(["frost", a * CELL, b * CELL, c * CELL, 0, 0.45, "#B5D4F4"]);
     else if (t === 6) effects.push(["blast", a * CELL, b * CELL, c * CELL, 0, 0.35, "#EF9F27"]);
     else if (t === 8) { banner = `You won! All ${G.total_rounds()} rounds cleared`; bannerT = 999; }
@@ -410,6 +413,31 @@ function ovalPts(x, y, rx, ry) {
   return pts;
 }
 // The Fish Blimp: a big fish that faces the way it swims (never upside down).
+// The Dino Nugget boss: a golden-brown T-rex chicken nugget facing the way it
+// walks. While its crispy coating holds (the first 100 hits) the breading is
+// thick and crumbly.
+const NUGGET_SHAPE = [[-1, 0.1], [-0.5, -0.25], [0.15, -0.35], [0.3, -0.68], [0.62, -0.74], [0.95, -0.6], [0.96, -0.42],
+  [0.5, -0.36], [0.42, -0.08], [0.6, 0], [0.56, 0.08], [0.38, 0.06], [0.3, 0.25], [0.32, 0.62], [0.08, 0.62], [0.06, 0.36],
+  [-0.22, 0.36], [-0.24, 0.62], [-0.46, 0.62], [-0.5, 0.3], [-0.72, 0.24]];
+function nugget(x, y, l, heading, hp, showHits) {
+  const f = Math.cos(heading) < 0 ? -1 : 1, P = (px, py) => [x + px * f * l, y + py * l], crust = hp > 600 / NUGGET_HITS;
+  poly(NUGGET_SHAPE.map(([px, py]) => P(px, py)), "#D99A45", "#8A5A1E", crust ? 3 : 1.8);
+  for (let k = 0; k < 14; k++) {   // toasted speckles
+    const sx = ((k * 0.37) % 1.2) - 0.6, sy = ((k * 0.53) % 0.7) - 0.3;
+    ell(...P(sx, sy), l * 0.035, l * 0.035, k % 2 ? "#A8682A" : "#F2C27A");
+  }
+  if (crust) for (let k = 0; k < 6; k++) {   // crumbly bumps along the back
+    const a = NUGGET_SHAPE[k % 4 + 1], b = NUGGET_SHAPE[k % 4 + 2];
+    ell(...P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), l * 0.06, l * 0.06, "#C78535");
+  }
+  ell(...P(0.66, -0.58), l * 0.07, l * 0.07, "#fff"); ell(...P(0.68, -0.58), l * 0.04, l * 0.04, INK);
+  if (!showHits) return;
+  const bh = Math.max(9, l * 0.22), bx = x - l, by = y - l * 0.85 - bh;
+  ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(bx, by, l * 2, bh);
+  ctx.fillStyle = "#E24B4A"; ctx.fillRect(bx, by, l * 2 * hp, bh);
+  ctx.strokeStyle = "rgba(0,0,0,0.7)"; ctx.lineWidth = 1; ctx.strokeRect(bx, by, l * 2, bh);
+  hitsText(x, by + bh / 2, Math.round(hp * NUGGET_HITS), bh * 0.95);
+}
 function fish(x, y, l, heading, hp, showHits) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(heading); if (Math.cos(heading) < 0) ctx.scale(1, -1);
   const body = "#5B8DB8", edge = "#2C4F6E";
@@ -439,6 +467,7 @@ function hitsText(x, y, n, h) {
   ctx.textBaseline = "alphabetic";
 }
 function bloon(x, y, r, tier, frozen, regrow, hp = 1, heading = 0, showHits = false) {
+  if (tier === NUGGET_TIER) { nugget(x, y, r * 4.0, heading, hp, showHits); return; }
   if (tier === FISH_TIER) { fish(x, y, r * 2.4, heading, hp, showHits); return; }
   const edge = frozen ? "#378ADD" : tier === CERAMIC_TIER ? "#7A3E14" : "#444441";
   poly([[x, y + r * 1.05], [x - r * 0.3, y + r * 1.5], [x + r * 0.3, y + r * 1.5]], TIER[tier]);
@@ -472,6 +501,7 @@ function draw() {
   drawCats(cats);
   const b = floats(G.bloons());
   // x, y, tier, flags (1 frozen, 2 regrow), hp, heading
+  drawEffects(true);   // ketchup puddles go under the bloons
   for (let i = 0; i < b.length; i += 6) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5], true);
   drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
   if (selected) drawCard(cats);
@@ -578,11 +608,23 @@ function drawProjectiles() {
   }
 }
 
-function drawEffects() {
+function drawEffects(under = false) {
   for (const f of effects) {
+    if ((f[0] === "splat") !== under) continue;
     const t = f[4] / f[5], [x, y] = mp(f[1], f[2]), a = 1 - t;
     ctx.globalAlpha = Math.max(0, a);
-    if (f[0] === "pop") { const r = (4 + 30 * t) * mapScale; ell(x, y, r, r, null, f[6], 2); }
+    if (f[0] === "splat") {   // KETCHUP: a red splash with droplets that stays as a puddle, fading out over its last second
+      const fade = Math.min(1, Math.max(0, (1 - t) * 4)), r = f[3] * mapScale * Math.min(1, t * 12), pts = [];
+      ctx.globalAlpha = 0.85 * fade;
+      for (let k = 0; k < 16; k++) { const an = Math.PI * 2 * k / 16, rr = r * (0.75 + 0.25 * Math.sin(k * 2.7)); pts.push([x + Math.cos(an) * rr, y + Math.sin(an) * rr]); }
+      poly(pts, f[6]);
+      for (let k = 0; k < 7; k++) { const an = k * 0.9 + 0.3, d = r * (1.15 + 0.35 * Math.sin(k * 1.9)) * (1 + 0.3 * Math.min(1, t * 8)); ell(x + Math.cos(an) * d, y + Math.sin(an) * d, r * 0.1, r * 0.1, f[6]); }
+      ctx.globalAlpha = 0.5 * fade; ell(x - 0.2 * r, y - 0.2 * r, r * 0.25, r * 0.25, "rgb(255,128,115)");
+    }
+    else if (f[0] === "crumbs") { for (let k = 0; k < 5; k++) { const an = k * 1.3, d = (6 + 22 * t) * mapScale, rr = 2.2 * mapScale * (1 - t); ell(x + Math.cos(an) * d, y + Math.sin(an) * d, rr, rr, f[6]); } }
+    else if (f[0] === "roar") { const r = f[3] * mapScale * t; ell(x, y, r, r, null, f[6], 3); txt("ROAR!", x, y - (30 + 10 * t) * mapScale, Math.round(16 * mapScale), f[6], "center", 800); }
+    else if (f[0] === "stomp") { const r = f[3] * mapScale * t; ctx.globalAlpha = 0.8 * a; ell(x, y, r, r, null, f[6], 4); }
+    else if (f[0] === "pop") { const r = (4 + 30 * t) * mapScale; ell(x, y, r, r, null, f[6], 2); }
     else if (f[0] === "frost") { const r = f[3] * mapScale * t; ctx.globalAlpha = 0.45 * a; ell(x, y, r, r, f[6]); ctx.globalAlpha = a; ell(x, y, r, r, null, "#378ADD", 1.5); }
     else if (f[0] === "hiss") {   // Hissy Fit: a jagged ring bursting out of the cat
       const r = f[3] * mapScale * (0.3 + 0.7 * t), pts = [];
@@ -702,7 +744,7 @@ function drawBar() {
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
     while (fs > 9 && ctx.measureText(label).width > lw - 26) { fs--; ctx.font = `700 ${fs}px system-ui, sans-serif`; }
     const tw = ctx.measureText(label).width;
-    bloon(RAIL_L - 8 - tw - 4 - br, y, br * (up[i] % 16 === FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
+    bloon(RAIL_L - 8 - tw - 4 - br, y, br * (up[i] % 16 >= FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
     txt(label, RAIL_L - 8, y + fs * 0.4, fs, "#444441", "right", 700); y += step;
   }
   const rx = W - RAIL_R + 8;

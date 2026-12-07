@@ -45,6 +45,18 @@ const YARN_RANGE: f32 = 1.10;
 const LONG_YARN_RANGE: f32 = 1.10 * 1.15;
 const ZOOMIES_SPEED: f32 = 1.15;
 const CATNIP_SPEED: f32 = 1.40;
+/// Dino Nugget boss tricks.
+const ROAR_EVERY_S: f32 = 4.0;
+const ROAR_RANGE: f32 = 3.0;
+const ROAR_RUSH_S: f32 = 2.0;
+const STOMP_EVERY_S: f32 = 3.0;
+const STOMP_RANGE: f32 = 2.5;
+/// Its ketchup splat stuns cats this close, and leaves a puddle that slows
+/// bloons walking through it.
+const SPLASH_RANGE: f32 = 2.0;
+const SPLASH_STUN_S: f32 = 1.0;
+pub const PUDDLE_S: f32 = 4.0;
+const PUDDLE_RANGE: f32 = 1.2;
 /// How close a projectile has to get to a bloon to hit it, in cells.
 const HIT_RADIUS: f32 = 0.6;
 
@@ -66,6 +78,8 @@ pub struct PlacedCat {
     pub aim: f32,
     /// Attacks made, for things that happen every so often (the honk).
     pub shots: u32,
+    /// Seconds left licking off Dino Nugget ketchup (can't attack).
+    pub stun: f32,
 }
 
 impl PlacedCat {
@@ -173,6 +187,11 @@ pub enum Event {
     Hiss { x: f32, y: f32, radius: f32 },
     /// Super Goose honked and pushed bloons back.
     Honk { cat: u32 },
+    /// Dino Nugget tricks: a roar (speeds bloons up), a stomp (cats nearby
+    /// miss an attack) and the ketchup splat when it breaks.
+    Roar { x: f32, y: f32 },
+    Stomp { x: f32, y: f32 },
+    Splat { x: f32, y: f32 },
     Escaped { tier: BloonTier, lives_lost: u32 },
     Won,
     Lost,
@@ -202,6 +221,8 @@ pub struct Game {
     spawns: Vec<Spawn>,
     round_time: f32,
     next_id: u32,
+    /// Ketchup puddles left by Dino Nuggets: (x, y, seconds left).
+    pub puddles: Vec<(f32, f32, f32)>,
 }
 
 impl Default for Game {
@@ -226,6 +247,7 @@ impl Game {
             spawns: Vec::new(),
             round_time: 0.0,
             next_id: 1,
+            puddles: Vec::new(),
         }
     }
 
@@ -289,6 +311,7 @@ impl Game {
             bought: Bought::default(),
             aim: -0.6,
             shots: 0,
+            stun: 0.0,
         });
         Some(id)
     }
@@ -384,6 +407,7 @@ impl Game {
         if self.phase != Phase::Playing {
             return;
         }
+        self.boss_tricks();
         self.cats_attack();
         self.move_projectiles();
         self.check_round_end();
@@ -395,6 +419,54 @@ impl Game {
             let id = self.id();
             let b = if s.regrow { Bloon::new_regrow(id, s.tier) } else { Bloon::new(id, s.tier) };
             self.bloons.push(b);
+        }
+    }
+
+    /// Dino Nugget roars and stomps, and ketchup puddles slowing bloons.
+    fn boss_tricks(&mut self) {
+        let map = &self.map;
+        let mut roars = Vec::new();
+        let mut stomps = Vec::new();
+        for b in self.bloons.iter_mut().filter(|b| b.tier == BloonTier::DinoNugget) {
+            b.roar_t += DT;
+            b.stomp_t += DT;
+            if b.roar_t >= ROAR_EVERY_S {
+                b.roar_t = 0.0;
+                roars.push(b.position(map));
+            }
+            if b.stomp_t >= STOMP_EVERY_S {
+                b.stomp_t = 0.0;
+                stomps.push(b.position(map));
+            }
+        }
+        for &(x, y) in &roars {
+            for b in &mut self.bloons {
+                let (bx, by) = b.position(map);
+                if (bx - x).hypot(by - y) <= ROAR_RANGE {
+                    b.rush = ROAR_RUSH_S;
+                }
+            }
+            self.events.push(Event::Roar { x, y });
+        }
+        for &(x, y) in &stomps {
+            for c in &mut self.cats {
+                let (cx, cy) = c.cat.centre();
+                if (cx - x).hypot(cy - y) <= STOMP_RANGE {
+                    // shaken: this cat misses its next attack
+                    c.cat.cooldown = c.cat.cooldown.max(c.stats().attack_interval_s.max(0.3));
+                }
+            }
+            self.events.push(Event::Stomp { x, y });
+        }
+        for p in &mut self.puddles {
+            p.2 -= DT;
+        }
+        self.puddles.retain(|p| p.2 > 0.0);
+        for b in &mut self.bloons {
+            let (bx, by) = b.position(map);
+            if self.puddles.iter().any(|p| (bx - p.0).hypot(by - p.1) <= PUDDLE_RANGE) {
+                b.slow = b.slow.max(0.1);
+            }
         }
     }
 
@@ -459,6 +531,10 @@ impl Game {
             targets.sort_by(|a, b| b.2.total_cmp(&a.2));
 
             let c = &mut self.cats[ci];
+            if c.stun > 0.0 {
+                c.stun = (c.stun - DT).max(0.0);
+                continue; // licking off ketchup
+            }
             c.cat.cooldown = (c.cat.cooldown - DT).max(0.0);
             let Some(&(tid, (tx, ty), _)) = targets.first() else { continue };
             c.aim = (ty - centre.1).atan2(tx - centre.0);
@@ -529,7 +605,7 @@ impl Game {
                         for b in &mut self.bloons {
                             let (x, y) = b.position(map);
                             if (x - centre.0).hypot(y - centre.1) <= HONK_RANGE {
-                                let push = if b.tier == BloonTier::FishBlimp { HONK_PUSH / 3.0 } else { HONK_PUSH };
+                                let push = if b.tier >= BloonTier::FishBlimp { HONK_PUSH / 3.0 } else { HONK_PUSH };
                                 b.distance = (b.distance - push).max(0.0);
                             }
                         }
@@ -739,6 +815,18 @@ impl Game {
                 self.bloons.remove(i);
             }
             crate::bloon::Popped::BecameChild { extra } => {
+                if tier == BloonTier::DinoNugget {
+                    // KETCHUP: a puddle on the track, and nearby cats stop
+                    // to lick it off.
+                    self.events.push(Event::Splat { x, y });
+                    self.puddles.push((x, y, PUDDLE_S));
+                    for c in &mut self.cats {
+                        let (cx, cy) = c.cat.centre();
+                        if (cx - x).hypot(cy - y) <= SPLASH_RANGE {
+                            c.stun = SPLASH_STUN_S;
+                        }
+                    }
+                }
                 // Big bloons split: release the rest just behind it.
                 for (k, &t) in extra.iter().enumerate() {
                     let id = self.id();
@@ -1164,5 +1252,31 @@ mod tests {
         // Fur-ocious lets the dart cat target a frozen bloon
         g.upgrade(y1, 1).unwrap();
         assert!(g.cat_stats(dart).unwrap().fur);
+    }
+
+    #[test]
+    fn dino_nugget_bursts_into_fish_with_ketchup() {
+        let (mut g, cat) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 0);
+        let id = bloon_at(&mut g, BloonTier::DinoNugget, 6.0);
+        for _ in 0..700 {
+            g.pop(id);
+        }
+        let fish = g.bloons.iter().filter(|b| b.tier == BloonTier::FishBlimp).count();
+        assert_eq!(fish, 4);
+        assert!(g.events.iter().any(|e| matches!(e, Event::Splat { .. })));
+        assert_eq!(g.puddles.len(), 1);
+        assert!(g.cat(cat).unwrap().stun > 0.0, "cat next to it got ketchup on it");
+    }
+
+    #[test]
+    fn dino_nugget_roars_and_stomps() {
+        let (mut g, _) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 0);
+        bloon_at(&mut g, BloonTier::DinoNugget, 6.0);
+        let r = bloon_at(&mut g, BloonTier::Red, 6.5);
+        for _ in 0..(ROAR_EVERY_S / DT) as usize + 2 {
+            g.boss_tricks();
+        }
+        assert!(g.bloons.iter().find(|b| b.id == r).unwrap().rush > 0.0);
+        assert!(g.events.iter().any(|e| matches!(e, Event::Stomp { .. })));
     }
 }
