@@ -191,7 +191,7 @@ func _handle_events() -> void:
 				if tier == NUGGET_TIER:
 					_fx("crumbs", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.35, Color("#C78535"))
 				else:
-					_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.25, TIER_COLORS[tier])
+					_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, randf() * TAU, 0.3, TIER_COLORS[tier])
 			"roar":
 				_fx("roar", Vector2(e["x"], e["y"]) * CELL_PX, 3.0 * CELL_PX, 0.8, Color("#E24B4A"))
 			"stomp":
@@ -1068,7 +1068,7 @@ func _draw_effects(under := false) -> void:
 		var col: Color = f[5]
 		match f[0]:
 			"pop":
-				draw_arc(pos, (4.0 + 30.0 * t) * map_scale, 0, TAU, 20, Color(col, 1.0 - t), 2.0)
+				_draw_pop(pos, t, f[2], col)
 			"frost":
 				draw_circle(pos, f[2] * map_scale * t, Color(col, 0.45 * (1.0 - t)))
 				draw_arc(pos, f[2] * map_scale * t, 0, TAU, 40, Color("#378ADD", 1.0 - t), 1.5)
@@ -1109,6 +1109,29 @@ func _draw_effects(under := false) -> void:
 					var a := TAU * i / 24.0
 					pts.append(pos + Vector2(cos(a), sin(a)) * rr * (1.0 if i % 2 else 0.86))
 				draw_polyline(pts, Color(col, 1.0 - t), 2.5)
+
+
+func _draw_pop(pos: Vector2, t: float, turn: float, col: Color) -> void:
+	# A balloon bursting: a quick bright snap, then shreds of rubber in the
+	# bloon's colour flying out, curling and fading.
+	var s := map_scale
+	if t < 0.35:
+		var k := t / 0.35
+		var r := (7.0 + 5.0 * k) * s
+		var pts := PackedVector2Array()
+		for i in 16:
+			var a := turn + TAU * i / 16.0
+			pts.append(pos + Vector2(cos(a), sin(a)) * r * (1.0 if i % 2 == 0 else 0.45))
+		draw_colored_polygon(pts, Color("#FFF8D6", 1.0 - k))
+		pts.append(pts[0])
+		draw_polyline(pts, Color(col, 1.0 - k), 1.2 * s)
+	var go := 1.0 - (1.0 - t) * (1.0 - t)
+	var fade := 1.0 if t < 0.5 else (1.0 - t) * 2.0
+	for i in 5:
+		var a := turn + TAU * i / 5.0 + sin(i * 2.3 + turn) * 0.4
+		var c := pos + Vector2(cos(a), sin(a)) * (3.0 + 12.0 * go) * s
+		var spin := a + t * 6.0 * (1.0 if i % 2 == 0 else -1.0)
+		draw_arc(c, 2.6 * s, spin, spin + 2.2, 6, Color(col, fade), 2.2 * s)
 
 
 func _draw_placing() -> void:
