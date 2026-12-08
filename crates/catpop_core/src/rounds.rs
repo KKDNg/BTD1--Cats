@@ -118,15 +118,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn eighty_rounds_in_order() {
+    fn fifty_rounds_in_order() {
         let rounds = all_rounds();
-        assert_eq!(rounds.len(), 80);
+        assert_eq!(rounds.len(), 50);
         for (i, r) in rounds.iter().enumerate() {
             assert_eq!(r.number as usize, i + 1);
             assert!(!r.groups.is_empty());
         }
         assert_eq!(rounds[0].total_layers(), 12);
-        assert_eq!(rounds[59].total_layers(), 472); // round 60: one Fish Blimp
     }
 
     #[test]
