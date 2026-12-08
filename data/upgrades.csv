@@ -6,51 +6,51 @@
 #       freeze_damage | special (tier 3 effects built into the game)
 # change: set | multiply | - (for special)
 tower,path,tier,name,cost,stat,change,value,blurb
-Dart,1,1,Sharp Claws,200,pierce,set,2,Darts pop 2 bloons
-Dart,1,2,Razor Claws,300,pierce,set,3,Darts pop 3 bloons
-Dart,1,3,Claw Swipe,800,damage,set,2,Each dart pops 2 layers
-Dart,2,1,Strong Arm,200,range,multiply,1.4,+40% range
-Dart,2,2,Quick Paws,300,attack_interval,multiply,0.75,Throws 33% faster
-Dart,2,3,Triple Darts,900,special,-,-,Throws 3 darts at once
-Tack,1,1,Sharp Spikes,300,pierce,set,2,Spikes pop 2 bloons
-Tack,1,2,Claw Blades,500,pierce,set,3,Spikes pop 3 bloons
+Dart,1,1,Sharp Claws,250,pierce,set,2,Darts pop 2 bloons
+Dart,1,2,Razor Claws,500,pierce,set,3,Darts pop 3 bloons
+Dart,1,3,Claw Swipe,1000,damage,set,2,Each dart pops 2 layers
+Dart,2,1,Strong Arm,250,range,multiply,1.4,+40% range
+Dart,2,2,Quick Paws,500,attack_interval,multiply,0.75,Throws 33% faster
+Dart,2,3,Triple Darts,1000,special,-,-,Throws 3 darts at once
+Tack,1,1,Sharp Spikes,500,pierce,set,2,Spikes pop 2 bloons
+Tack,1,2,Claw Blades,1000,pierce,set,3,Spikes pop 3 bloons
 Tack,1,3,Hissy Fit,2500,special,-,-,A burst of rage pops everything in range
-Tack,2,1,Big Floof,400,range,multiply,1.4,+40% range
-Tack,2,2,Extra Jumpy,500,attack_interval,multiply,0.74,Shoots 35% faster
-Tack,2,3,Scaredy Cat,1500,special,-,-,Fires 3x as fast when a bloon gets close
-Ice,1,1,Frostbite,600,freeze_damage,set,1,Each sneeze pops 1 layer
-Ice,1,2,Ice Storm,1500,freeze_damage,set,2,Each sneeze pops 2 layers
-Ice,1,3,Shatter,2500,special,-,-,Popping a frozen bloon pops ones nearby
-Ice,2,1,Big Sneeze,800,range,multiply,1.4,+40% range
-Ice,2,2,Runny Nose,800,attack_interval,multiply,0.74,Sneezes 35% more often
-Ice,2,3,Permafrost,1500,special,-,-,Half speed for 3 s after thawing
-Bomb,1,1,Bigger Bombs,800,blast_radius,multiply,1.5,+50% blast size
-Bomb,1,2,Heavy Bombs,1200,damage,set,2,Each blast pops 2 layers
-Bomb,1,3,Fireworks,2500,special,-,-,Each blast sprays 8 sparks
-Bomb,2,1,Bomb Toss,600,range,multiply,1.3,+30% range
-Bomb,2,2,Short Fuse,800,attack_interval,multiply,0.74,Throws 35% faster
-Bomb,2,3,Rocket Paws,2000,special,-,-,Bombs fly like rockets and land at once
-Super,1,1,Heavy Stars,2500,pierce,set,2,Stars pop 2 bloons
-Super,1,2,Laser Eyes,4000,pierce,set,3,Lasers pop 3 bloons
-Super,1,3,Super Goose,12000,damage,set,2,2 layers per hit; HONK pushes bloons back
-Super,2,1,Super Range,2000,range,multiply,1.25,+25% range
-Super,2,2,Super Speed,3000,attack_interval,multiply,0.77,Throws 30% faster
-Super,2,3,Super Woodpecker,15000,special,-,-,Becomes a woodpecker: 40 pecks a second
-Sniper,1,1,Choc-Chip Rounds,350,damage,set,4,4 layers per shot; pops frozen bloons
-Sniper,1,2,Double Choc,1800,damage,set,7,7 layers per shot
-Sniper,1,3,One Tough Cookie,4000,damage,set,18,18 layers per shot
-Sniper,2,1,Sugar Rush,400,attack_interval,multiply,0.74,Shoots 35% faster
-Sniper,2,2,Sprinkles,600,attack_interval,multiply,0.67,Shoots 50% faster
-Sniper,2,3,Sweetheart Spree,3000,attack_interval,multiply,0.33,Shoots 3 times as fast
-Yarn,1,1,Tangled Up,600,special,-,-,Nearby cats pop 1 extra bloon
-Yarn,1,2,Claws Out,1200,special,-,-,Nearby cats pop 1 extra layer per hit
-Yarn,1,3,Fur-ocious,2500,special,-,-,Nearby cats pop frozen bloons; bombs pop Black
-Yarn,2,1,Long Yarn,500,special,-,-,Nearby cats get 15% more range
-Yarn,2,2,Zoomies,1500,special,-,-,Nearby cats attack 15% faster
-Yarn,2,3,Catnip Party,6000,range,multiply,1.6,Bigger circle; nearby cats attack 40% faster
-Whip,1,1,Leather Lash,300,pierce,set,4,Each crack pops 4 bloons
-Whip,1,2,Lightning Lash,1200,special,-,-,The crack jumps like lightning to 6 more
-Whip,1,3,Thunder Crack,3500,damage,set,2,2 layers per bloon; lightning jumps to 10
-Whip,2,1,Long Whip,300,range,multiply,1.3,+30% range
-Whip,2,2,Quick Crack,600,attack_interval,multiply,0.71,Cracks 40% faster
-Whip,2,3,Double Whip,2500,special,-,-,Cracks 2 bloons at once, twice as fast
+Tack,2,1,Big Floof,500,range,multiply,1.4,+40% range
+Tack,2,2,Extra Jumpy,1000,attack_interval,multiply,0.74,Shoots 35% faster
+Tack,2,3,Scaredy Cat,2500,special,-,-,Fires 3x as fast when a bloon gets close
+Ice,1,1,Frostbite,1000,freeze_damage,set,1,Each sneeze pops 1 layer
+Ice,1,2,Ice Storm,2000,freeze_damage,set,2,Each sneeze pops 2 layers
+Ice,1,3,Shatter,5000,special,-,-,Popping a frozen bloon pops ones nearby
+Ice,2,1,Big Sneeze,1000,range,multiply,1.4,+40% range
+Ice,2,2,Runny Nose,2000,attack_interval,multiply,0.74,Sneezes 35% more often
+Ice,2,3,Permafrost,5000,special,-,-,Half speed for 3 s after thawing
+Bomb,1,1,Bigger Bombs,1000,blast_radius,multiply,1.5,+50% blast size
+Bomb,1,2,Heavy Bombs,2000,damage,set,2,Each blast pops 2 layers
+Bomb,1,3,Fireworks,5000,special,-,-,Each blast sprays 8 sparks
+Bomb,2,1,Bomb Toss,1000,range,multiply,1.3,+30% range
+Bomb,2,2,Short Fuse,2000,attack_interval,multiply,0.74,Throws 35% faster
+Bomb,2,3,Rocket Paws,5000,special,-,-,Bombs fly like rockets and land at once
+Super,1,1,Heavy Stars,5000,pierce,set,2,Stars pop 2 bloons
+Super,1,2,Laser Eyes,10000,pierce,set,3,Lasers pop 3 bloons
+Super,1,3,Super Goose,20000,damage,set,2,2 layers per hit; HONK pushes bloons back
+Super,2,1,Super Range,5000,range,multiply,1.25,+25% range
+Super,2,2,Super Speed,10000,attack_interval,multiply,0.77,Throws 30% faster
+Super,2,3,Super Woodpecker,20000,special,-,-,Becomes a woodpecker: 40 pecks a second
+Sniper,1,1,Choc-Chip Rounds,500,damage,set,4,4 layers per shot; pops frozen bloons
+Sniper,1,2,Double Choc,1000,damage,set,7,7 layers per shot
+Sniper,1,3,One Tough Cookie,2500,damage,set,18,18 layers per shot
+Sniper,2,1,Sugar Rush,500,attack_interval,multiply,0.74,Shoots 35% faster
+Sniper,2,2,Sprinkles,1000,attack_interval,multiply,0.67,Shoots 50% faster
+Sniper,2,3,Sweetheart Spree,2500,attack_interval,multiply,0.33,Shoots 3 times as fast
+Yarn,1,1,Tangled Up,1000,special,-,-,Nearby cats pop 1 extra bloon
+Yarn,1,2,Claws Out,2000,special,-,-,Nearby cats pop 1 extra layer per hit
+Yarn,1,3,Fur-ocious,5000,special,-,-,Nearby cats pop frozen bloons; bombs pop Black
+Yarn,2,1,Long Yarn,1000,special,-,-,Nearby cats get 15% more range
+Yarn,2,2,Zoomies,2000,special,-,-,Nearby cats attack 15% faster
+Yarn,2,3,Catnip Party,5000,range,multiply,1.6,Bigger circle; nearby cats attack 40% faster
+Whip,1,1,Leather Lash,1000,pierce,set,4,Each crack pops 4 bloons
+Whip,1,2,Lightning Lash,2000,special,-,-,The crack jumps like lightning to 6 more
+Whip,1,3,Thunder Crack,5000,damage,set,2,2 layers per bloon; lightning jumps to 10
+Whip,2,1,Long Whip,1000,range,multiply,1.3,+30% range
+Whip,2,2,Quick Crack,2000,attack_interval,multiply,0.71,Cracks 40% faster
+Whip,2,3,Double Whip,5000,special,-,-,Cracks 2 bloons at once, twice as fast
