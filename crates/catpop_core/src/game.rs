@@ -1195,7 +1195,7 @@ mod tests {
         assert_eq!(g.upgrade(id, 1), Ok(()));
         let up = crate::upgrade::find(CatKind::Dart, 1, 1).unwrap().cost;
         assert_eq!(g.money, 650 - 250 - up);
-        let value = ((250 + up) as f32 * 0.8).round() as u32;
+        let value = ((250 + up) as f32 * crate::tower::SELL_RATE).round() as u32;
         assert_eq!(g.sell_value(id), value);
         assert!(g.sell(id));
         assert_eq!(g.money, 650 - 250 - up + value);

@@ -12,7 +12,7 @@ const TOWERS_CSV: &str = include_str!("../../../data/towers.csv");
 pub const FOOTPRINT: i32 = 2;
 
 /// Fraction of total spent returned when selling.
-pub const SELL_RATE: f32 = 0.8;
+pub const SELL_RATE: f32 = 1.0; // Easy mode: selling gives back everything you spent
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CatKind {
@@ -222,7 +222,7 @@ mod tests {
         for kind in CatKind::ALL {
             assert_eq!(stats.iter().filter(|s| s.kind == kind).count(), 1, "{kind:?}");
         }
-        assert_eq!(CatKind::Dart.stats().sell_value(), 200);
+        assert_eq!(CatKind::Dart.stats().sell_value(), 250);
         assert_eq!(CatKind::Ice.stats().freeze_s, Some(1.25));
         assert_eq!(CatKind::Dart.stats().freeze_s, None);
         assert_eq!(CatKind::Bomb.stats().blast_radius_cells, Some(1.5));

@@ -291,7 +291,7 @@ pub fn buy(base: &CatStats, bought: &mut Bought, path: u8, money: &mut u32) -> R
     Ok(())
 }
 
-/// Sell value: 80% of the cat's cost plus everything spent on upgrades.
+/// Sell value: 100% (Easy mode) of the cat's cost plus everything spent on upgrades.
 pub fn sell_value(base: &CatStats, bought: Bought) -> u32 {
     let spent: u32 = base.cost
         + upgrades()

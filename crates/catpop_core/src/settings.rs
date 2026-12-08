@@ -15,7 +15,7 @@ pub const SETTINGS: Settings = Settings {
     starting_lives: 2323,
     round_bonus_first: 100,
     round_bonus_drop: 1,
-    sell_rate: 0.8,
+    sell_rate: 1.0,
 };
 
 impl Settings {
