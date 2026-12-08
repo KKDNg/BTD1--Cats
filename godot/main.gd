@@ -53,7 +53,9 @@ const GREEN := Color("#1D9E75")
 var game: CatGame
 var font: Font
 var acc := 0.0
-var fast := false
+var speed := 1                     # 1x, 2x, 4x or 8x; sticks between rounds and games
+const SPEEDS := [1, 2, 4, 8]
+const PREFS_PATH := "user://prefs.cfg"
 var paused_for_settings := false
 
 # UI state
@@ -93,6 +95,10 @@ func _ready() -> void:
 	font = ThemeDB.fallback_font
 	_layout()
 	_check_save()
+	var cfg := ConfigFile.new()
+	if cfg.load(PREFS_PATH) == OK:
+		var v: int = cfg.get_value("game", "speed", 1)
+		speed = v if v in SPEEDS else 1
 
 
 # ================================================================== saving
@@ -148,12 +154,12 @@ func _layout() -> void:
 
 func _process(delta: float) -> void:
 	if not show_settings and not in_menu:
-		acc += delta * (2.0 if fast else 1.0)
+		acc += delta * speed
 		var step: float = game.step_seconds()
 		var n := int(acc / step)
 		if n > 0:
 			acc -= n * step
-			game.advance(min(n, 12))
+			game.advance(min(n, 40))
 	_handle_events()
 	_autosave()
 	_tick_animations(delta)
@@ -168,7 +174,6 @@ func _handle_events() -> void:
 			"round_cleared":
 				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
 				card_up = true
-				fast = false
 			"attacked":
 				var id: int = e["cat"]
 				match int(e["kind"]):
@@ -383,9 +388,11 @@ func _do(action: String, arg) -> void:
 		"play":
 			if game.phase() == 0:
 				game.start_round()
-				fast = false
 			elif game.phase() == 1:
-				fast = not fast
+				speed = SPEEDS[(SPEEDS.find(speed) + 1) % SPEEDS.size()]
+				var cfg := ConfigFile.new()
+				cfg.set_value("game", "speed", speed)
+				cfg.save(PREFS_PATH)
 		"settings":
 			show_settings = true
 			_cancel_place()
@@ -428,7 +435,6 @@ func _reset_ui() -> void:
 	placing = -1
 	selected = 0
 	show_settings = false
-	fast = false
 	banner = ""
 	banner_t = 0.0
 	cleared = ""
@@ -1195,15 +1201,15 @@ func _draw_bar() -> void:
 	var bw := (rw - 8.0) / 2.0
 	var pr := Rect2(Vector2(rx, 74), Vector2(bw, 48))
 	var idle: bool = game.phase() == 0
-	_box(pr, Color("#0F6E56") if fast else GREEN)
+	_box(pr, Color("#0F6E56") if speed > 1 else GREEN)
 	var pc := pr.get_center()
 	if idle:
 		draw_colored_polygon(PackedVector2Array([pc + Vector2(-8, -11), pc + Vector2(11, 0), pc + Vector2(-8, 11)]), Color.WHITE)
 	else:
 		for o in [-9.0, 2.0]:
 			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -9), pc + Vector2(o + 9, 0), pc + Vector2(o, 9)]), Color.WHITE)
-		if fast:
-			_text(pr.position + Vector2(0, 45), "2x", 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
+	if speed > 1 or not idle:
+		_text(pr.position + Vector2(0, 45), "%dx" % speed, 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
 	hits.append([pr, "play", null])
 	var sr := Rect2(Vector2(rx + bw + 8.0, 74), Vector2(bw, 48))
 	_box(sr, Color.WHITE, Color("#B4B2A9"))

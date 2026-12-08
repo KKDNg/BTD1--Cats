@@ -42,7 +42,9 @@ let G = null, mem = null;
 let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 
 // UI state
-let placing = -1, selected = 0, showSettings = false, fast = false;
+let placing = -1, selected = 0, showSettings = false;
+const SPEEDS = [1, 2, 4, 8];
+let speed = (() => { try { const v = +localStorage.getItem("bloons-td-1-clone-speed"); return SPEEDS.includes(v) ? v : 1; } catch (e) { return 1; } })();   // sticks between rounds and games
 let inMenu = true, saveRound = 0, lastSaved = "";   // title screen; round the saved game resumes at
 let soundOn = true, musicOn = true;
 let banner = "", bannerT = 0;
@@ -76,7 +78,7 @@ function autosave() {
   if (ph === 0) { const t = text(G.save_text()); if (t !== lastSaved) { writeSave(t); lastSaved = t; } }
   else if (ph >= 2 && lastSaved !== "over") { writeSave(""); lastSaved = "over"; }
 }
-function resetUi() { placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
+function resetUi() { placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
 function text(n) { return new TextDecoder().decode(new Uint8Array(mem.buffer, G.bytes_ptr(), n)); }
 
 async function boot() {
@@ -103,9 +105,9 @@ async function boot() {
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (!showSettings && !inMenu) {
-      acc += dt * (fast ? 2 : 1);
+      acc += dt * speed;
       const step = G.step_seconds(), n = Math.floor(acc / step);
-      if (n > 0) { acc -= n * step; G.advance(Math.min(n, 12)); }
+      if (n > 0) { acc -= n * step; G.advance(Math.min(n, 40)); }
     }
     handleEvents(); autosave(); tick(dt); draw();
     requestAnimationFrame(loop);
@@ -147,7 +149,7 @@ function handleEvents() {
   const ev = floats(G.take_events());
   for (let i = 0; i < ev.length; i += 4) {
     const [t, a, b, c] = [ev[i], ev[i+1], ev[i+2], ev[i+3]];
-    if (t === 2) { cleared = `Round ${a} cleared  +${b}`; cardUp = true; fast = false; }
+    if (t === 2) { cleared = `Round ${a} cleared  +${b}`; cardUp = true; }
     else if (t === 3) {
       const k = b;
       if (k === 0 || k === 3 || k === SNIPER || k === WHIP) swing[a] = 1;
@@ -237,7 +239,8 @@ function act(a, arg) {
     case "shop": selected = 0;
       if (placing === arg) placing = -1;
       else if (G.money() >= G.cat_cost(arg) && G.phase() < 2) placing = arg; break;
-    case "play": if (G.phase() === 0) { G.start_round(); fast = false; } else if (G.phase() === 1) fast = !fast; break;
+    case "play": if (G.phase() === 0) G.start_round();
+      else if (G.phase() === 1) { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; try { localStorage.setItem("bloons-td-1-clone-speed", speed); } catch (e) {} } break;
     case "settings": showSettings = true; cancelPlace(); break;
     case "close_settings": showSettings = false; break;
     case "sound": soundOn = !soundOn; break;
@@ -780,10 +783,11 @@ function drawBar() {
   txt(fmt(G.money()), rx + rw, 30, fit(fmt(G.money()), 20, rw - 26), "#633806", "right", 700);
   heart(rx + 12, 52, 10); txt(String(G.lives()), rx + rw, 61, fit(String(G.lives()), 20, rw - 26), "#791F1F", "right", 700);
   const bw = (rw - 8) / 2, pr = [rx, 74, bw, 48], idle = G.phase() === 0;
-  box(...pr, fast ? "#0F6E56" : GREEN, null, 1, 12);
+  box(...pr, speed > 1 ? "#0F6E56" : GREEN, null, 1, 12);
   const pcx = pr[0] + bw / 2, pcy = pr[1] + 24;
   if (idle) poly([[pcx - 8, pcy - 11], [pcx + 11, pcy], [pcx - 8, pcy + 11]], "#fff");
-  else { for (const o of [-9, 2]) poly([[pcx + o, pcy - 9], [pcx + o + 9, pcy], [pcx + o, pcy + 9]], "#fff"); if (fast) txt("2x", pcx, pr[1] + 45, 10, "#fff", "center"); }
+  else { for (const o of [-9, 2]) poly([[pcx + o, pcy - 9], [pcx + o + 9, pcy], [pcx + o, pcy + 9]], "#fff"); }
+  if (speed > 1 || !idle) txt(`${speed}x`, pcx, pr[1] + 45, 10, "#fff", "center");
   hits.push([pr, "play"]);
   const sr = [rx + bw + 8, 74, bw, 48]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + 24, 11); hits.push([sr, "settings"]);
   const cw = (rw - 6) / 2;
