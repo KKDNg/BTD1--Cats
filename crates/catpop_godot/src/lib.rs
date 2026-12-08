@@ -238,6 +238,24 @@ impl CatGame {
         out
     }
 
+    /// The cat's targeting: 0 First, 1 Last, 2 Close, 3 Strong; -1 if it
+    /// has no choice (Tack, Ice, Yarn).
+    #[func]
+    fn cat_target(&self, id: i64) -> i64 {
+        match self.game.cat(id as u32) {
+            Some(c) if catpop_core::has_targeting(c.cat.kind) => c.target.index() as i64,
+            _ => -1,
+        }
+    }
+
+    #[func]
+    fn set_target(&mut self, id: i64, t: i64) -> bool {
+        match catpop_core::Targeting::ALL.get(t as usize) {
+            Some(&t) => self.game.set_target(id as u32, t),
+            None => false,
+        }
+    }
+
     /// Buy the next tier on path 1 or 2.
     #[func]
     fn upgrade(&mut self, id: i64, path: i64) -> bool {

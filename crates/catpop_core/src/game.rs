@@ -69,6 +69,42 @@ pub enum Phase {
     Lost,
 }
 
+/// Which bloon in range a cat goes for, as in BTD5/BTD6.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Targeting {
+    /// Furthest along the track (the default).
+    #[default]
+    First,
+    /// Least far along the track.
+    Last,
+    /// Nearest to the cat.
+    Close,
+    /// Toughest bloon; ties go to the one furthest along.
+    Strong,
+}
+
+impl Targeting {
+    pub const ALL: [Targeting; 4] = [Targeting::First, Targeting::Last, Targeting::Close, Targeting::Strong];
+    pub fn name(self) -> &'static str {
+        match self {
+            Targeting::First => "First",
+            Targeting::Last => "Last",
+            Targeting::Close => "Close",
+            Targeting::Strong => "Strong",
+        }
+    }
+    pub fn index(self) -> usize {
+        Targeting::ALL.iter().position(|t| *t == self).unwrap_or(0)
+    }
+}
+
+/// Whether a cat aims at one bloon and so can change its targeting. The
+/// Tack Cat sprays all round, the Ice Cat sneezes on everything nearby and
+/// the Yarn Ball Cat doesn't attack, so they have no choice (like BTD).
+pub fn has_targeting(kind: CatKind) -> bool {
+    !matches!(kind, CatKind::Tack | CatKind::Ice | CatKind::Yarn)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedCat {
     pub id: u32,
@@ -80,6 +116,7 @@ pub struct PlacedCat {
     pub shots: u32,
     /// Seconds left licking off Dino Nugget ketchup (can't attack).
     pub stun: f32,
+    pub target: Targeting,
 }
 
 impl PlacedCat {
@@ -312,6 +349,7 @@ impl Game {
             aim: -0.6,
             shots: 0,
             stun: 0.0,
+            target: Targeting::First,
         });
         Some(id)
     }
@@ -327,17 +365,19 @@ impl Game {
             .iter()
             .map(|c| {
                 let k = CatKind::ALL.iter().position(|k| *k == c.cat.kind).unwrap_or(0);
-                format!("{},{},{},{},{}", k, c.cat.at.x, c.cat.at.y, c.bought.p1, c.bought.p2)
+                let t = c.target.index();
+                format!("{},{},{},{},{},{}", k, c.cat.at.x, c.cat.at.y, c.bought.p1, c.bought.p2, t)
             })
             .collect();
-        format!("catpop1|{}|{}|{}|{}", self.round, self.money, self.lives, cats.join(";"))
+        format!("catpop2|{}|{}|{}|{}", self.round, self.money, self.lives, cats.join(";"))
     }
 
     /// A fresh game set up from `save_text`. None if the text is damaged or
     /// from an older version that no longer fits.
     pub fn from_save(text: &str) -> Option<Game> {
         let f: Vec<&str> = text.trim().split('|').collect();
-        if f.len() != 5 || f[0] != "catpop1" {
+        // catpop1 saves (before targeting) still load, with every cat on First.
+        if f.len() != 5 || (f[0] != "catpop1" && f[0] != "catpop2") {
             return None;
         }
         let mut g = Game::new();
@@ -353,9 +393,10 @@ impl Game {
         }
         for c in f[4].split(';').filter(|c| !c.is_empty()) {
             let n: Vec<i32> = c.split(',').map(|v| v.parse().ok()).collect::<Option<_>>()?;
-            if n.len() != 5 {
+            if n.len() != 5 && n.len() != 6 {
                 return None;
             }
+            let target = *Targeting::ALL.get(n.get(5).copied().unwrap_or(0) as usize)?;
             let kind = *CatKind::ALL.get(n[0] as usize)?;
             let at = GridPos::new(n[1], n[2]);
             let (p1, p2) = (n[3], n[4]);
@@ -371,6 +412,7 @@ impl Game {
                 aim: -0.6,
                 shots: 0,
                 stun: 0.0,
+                target,
             });
         }
         Some(g)
@@ -386,6 +428,17 @@ impl Game {
             .iter()
             .find(|c| Cat::cells(c.cat.at).any(|p| p == cell))
             .map(|c| c.id)
+    }
+
+    /// Change which bloon a cat goes for. False if it has no choice.
+    pub fn set_target(&mut self, id: u32, t: Targeting) -> bool {
+        match self.cats.iter_mut().find(|c| c.id == id) {
+            Some(c) if has_targeting(c.cat.kind) => {
+                c.target = t;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Buy the next tier on path 1 or 2.
@@ -581,14 +634,21 @@ impl Game {
                     && (can_hit(kind, b.tier, b.frozen > 0.0)
                         || (pops_frozen && (kind != CatKind::Bomb || eff.fur || !b.tier.immune_to_bombs())))
             };
-            // Furthest-along bloons in range that this cat can affect.
-            let mut targets: Vec<(u32, (f32, f32), f32)> = self
+            // Bloons in range that this cat can affect, best target first.
+            let mut targets: Vec<(u32, (f32, f32), f32, BloonTier)> = self
                 .bloons
                 .iter()
                 .filter(|b| in_range(b))
-                .map(|b| (b.id, b.position(map), b.distance))
+                .map(|b| (b.id, b.position(map), b.distance, b.tier))
                 .collect();
-            targets.sort_by(|a, b| b.2.total_cmp(&a.2));
+            let near = |p: (f32, f32)| (p.0 - centre.0).hypot(p.1 - centre.1);
+            let how = if has_targeting(kind) { self.cats[ci].target } else { Targeting::First };
+            match how {
+                Targeting::First => targets.sort_by(|a, b| b.2.total_cmp(&a.2)),
+                Targeting::Last => targets.sort_by(|a, b| a.2.total_cmp(&b.2)),
+                Targeting::Close => targets.sort_by(|a, b| near(a.1).total_cmp(&near(b.1))),
+                Targeting::Strong => targets.sort_by(|a, b| b.3.cmp(&a.3).then(b.2.total_cmp(&a.2))),
+            }
 
             let c = &mut self.cats[ci];
             if c.stun > 0.0 {
@@ -596,7 +656,7 @@ impl Game {
                 continue; // licking off ketchup
             }
             c.cat.cooldown = (c.cat.cooldown - DT).max(0.0);
-            let Some(&(tid, (tx, ty), _)) = targets.first() else { continue };
+            let Some(&(tid, (tx, ty), _, _)) = targets.first() else { continue };
             c.aim = (ty - centre.1).atan2(tx - centre.0);
             if c.cat.cooldown > 0.0 {
                 continue;
@@ -738,7 +798,7 @@ impl Game {
                     for t in targets.iter().take(firsts) {
                         flashes.push((centre, t.1, ProjectileKind::Whip));
                         hit.push(t.0);
-                        let mut near: Vec<&(u32, (f32, f32), f32)> = targets
+                        let mut near: Vec<&(u32, (f32, f32), f32, BloonTier)> = targets
                             .iter()
                             .filter(|o| !hit.contains(&o.0) && (o.1 .0 - t.1 .0).hypot(o.1 .1 - t.1 .1) <= WHIP_SPREAD)
                             .collect();
@@ -1199,6 +1259,25 @@ mod tests {
         b.distance = distance;
         g.bloons.push(b);
         id
+    }
+
+    #[test]
+    fn targeting_picks_first_last_strong() {
+        for (how, want) in [(Targeting::First, 3), (Targeting::Last, 0), (Targeting::Strong, 1)] {
+            let (mut g, id) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 0);
+            assert!(g.set_target(id, how));
+            let ids: Vec<u32> = [(BloonTier::Red, 3.0), (BloonTier::Blue, 4.0), (BloonTier::Red, 5.0), (BloonTier::Red, 6.0)]
+                .iter()
+                .map(|&(t, d)| bloon_at(&mut g, t, d))
+                .collect();
+            g.cats_attack();
+            assert_eq!(g.projectiles[0].target, Some(ids[want]), "{how:?}");
+        }
+        let (mut g, id) = with_cat(CatKind::Tack, GridPos::new(2, 2), 0, 0);
+        assert!(!g.set_target(id, Targeting::Last));
+        g.cats.clear();
+        let text = "catpop1|3|100|50|";
+        assert!(Game::from_save(text).is_some());
     }
 
     #[test]

@@ -36,6 +36,7 @@ const CERAMIC_TIER := 10
 const FISH_TIER := 11
 const NUGGET_TIER := 12
 const NUGGET_HITS := 700
+const TARGET_NAMES := ["First", "Last", "Close", "Strong"]
 const SNIPER := 5
 const YARN := 6
 const WHIP := 7
@@ -426,6 +427,10 @@ func _do(action: String, arg) -> void:
 			selected = 0
 		"upgrade":
 			game.upgrade(selected, arg)
+		"target":
+			var t := game.cat_target(selected)
+			if t >= 0:
+				game.set_target(selected, (t + int(arg) + TARGET_NAMES.size()) % TARGET_NAMES.size())
 		"sell":
 			game.sell(selected)
 			selected = 0
@@ -1393,7 +1398,8 @@ func _draw_card() -> void:
 	var centre := cp(Vector2(cats[idx + 2], cats[idx + 3]) + Vector2(1, 1))
 	var info: PackedStringArray = game.upgrade_info(k)   # [name, blurb, cost] x 3 tiers x 2 paths
 	var cw := 284.0
-	var ch := 50.0 + 2 * 56.0 + 46.0
+	var aim := game.cat_target(selected)   # -1: this cat has no targeting choice
+	var ch := 50.0 + 2 * 56.0 + 46.0 + (44.0 if aim >= 0 else 0.0)
 	var pos := centre + Vector2(30, -40)
 	if pos.x + cw > W - RAIL_R - 4:
 		pos.x = centre.x - 30 - cw
@@ -1444,6 +1450,17 @@ func _draw_card() -> void:
 		if not maxed and not locked:
 			hits.push_front([r, "upgrade", p + 1])
 		y += 56
+	if aim >= 0:
+		# Targeting, like BTD: < First >
+		_box(Rect2(Vector2(pos.x + 8, y), Vector2(rw, 38)), PAPER, Color("#D3D1C7"))
+		_text(Vector2(pos.x + 8, y + 25), "Target:  " + TARGET_NAMES[aim], 14, INK, HORIZONTAL_ALIGNMENT_CENTER, rw)
+		for side in [-1, 1]:
+			var ar := Rect2(Vector2(pos.x + 8 + (0.0 if side < 0 else rw - 44.0), y), Vector2(44, 38))
+			_box(ar, Color.WHITE, Color("#B4B2A9"))
+			var ac := ar.get_center()
+			draw_colored_polygon(PackedVector2Array([ac + Vector2(5 * side, 0), ac + Vector2(-4 * side, -7), ac + Vector2(-4 * side, 7)]), DARK[k])
+			hits.push_front([ar, "target", side])
+		y += 44
 	var sell := Rect2(Vector2(pos.x + 8, y), Vector2(rw, 38))
 	_box(sell, Color("#FCEBEB"), Color("#E24B4A"))
 	_text(sell.position + Vector2(0, 25), "Sell for %s" % _fmt(game.sell_value(selected)), 14, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, rw)

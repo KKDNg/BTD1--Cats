@@ -14,5 +14,5 @@ pub use map::{Cell, GridPos, Map, MapError};
 pub use tower::{can_hit, can_place, can_pop_frozen, Cat, CatKind, CatStats, PlaceError};
 pub use upgrade::{Bought, BuyError, Effective, Special, Upgrade};
 pub use settings::{Settings, SETTINGS};
-pub use game::{Event, Game, Phase, PlacedCat, Projectile, ProjectileKind, DT};
+pub use game::{has_targeting, Event, Game, Phase, PlacedCat, Projectile, ProjectileKind, Targeting, DT};
 pub use rounds::{all_rounds, parse_rounds, Group, Round};

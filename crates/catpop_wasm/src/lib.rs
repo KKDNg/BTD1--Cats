@@ -240,6 +240,24 @@ pub extern "C" fn upgrade_info(k: i32) -> u32 {
     put_text(parts.join("\n"))
 }
 
+/// The cat's targeting: 0 First, 1 Last, 2 Close, 3 Strong; -1 if it has
+/// no choice (Tack, Ice, Yarn).
+#[unsafe(no_mangle)]
+pub extern "C" fn cat_target(id: i32) -> i32 {
+    with(|g| match g.cat(id as u32) {
+        Some(c) if catpop_core::has_targeting(c.cat.kind) => c.target.index() as i32,
+        _ => -1,
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_target(id: i32, t: i32) -> i32 {
+    with(|g| match catpop_core::Targeting::ALL.get(t as usize) {
+        Some(&t) => g.set_target(id as u32, t) as i32,
+        None => 0,
+    })
+}
+
 /// Buy the next tier on path 1 or 2.
 #[unsafe(no_mangle)]
 pub extern "C" fn upgrade(id: i32, path: i32) -> i32 {

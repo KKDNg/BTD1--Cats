@@ -44,6 +44,7 @@ let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 // UI state
 let placing = -1, selected = 0, showSettings = false;
 const SPEEDS = [1, 2, 4, 8];
+const TARGET_NAMES = ["First", "Last", "Close", "Strong"];
 let speed = (() => { try { const v = +localStorage.getItem("bloons-td-1-clone-speed"); return SPEEDS.includes(v) ? v : 1; } catch (e) { return 1; } })();   // sticks between rounds and games
 let inMenu = true, saveRound = 0, lastSaved = "";   // title screen; round the saved game resumes at
 let soundOn = true, musicOn = true;
@@ -251,6 +252,7 @@ function act(a, arg) {
     case "new_game": G.reset(); resetUi(); lastSaved = ""; inMenu = false; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
+    case "target": { const t = G.cat_target(selected); if (t >= 0) G.set_target(selected, (t + arg + 4) % 4); break; }
     case "sell": G.sell(selected); selected = 0; break;
   }
 }
@@ -847,7 +849,8 @@ function drawCard(cats) {
   if (idx < 0) { selected = 0; return; }
   const k = cats[idx+1], [cx, cy] = cp(cats[idx+2] + 1, cats[idx+3] + 1);
   const info = text(G.upgrade_info(k)).split("\n");   // [name, blurb, cost] x 3 tiers x 2 paths
-  const cw = 284, rw = cw - 16, ch = 50 + 2 * 56 + 46; let px = cx + 30, py = cy - 40;
+  const aim = G.cat_target(selected);   // -1: this cat has no targeting choice
+  const cw = 284, rw = cw - 16, ch = 50 + 2 * 56 + 46 + (aim >= 0 ? 44 : 0); let px = cx + 30, py = cy - 40;
   if (px + cw > W - RAIL_R - 4) px = cx - 30 - cw;
   px = Math.max(px, RAIL_L + 4);
   py = Math.max(4, Math.min(py, H - ch - 4));
@@ -876,6 +879,17 @@ function drawCard(cats) {
     for (let t = 0; t < 3; t++) ell(r[0] + rw - 104 + t * 11, r[1] + 14, 4, 4, t < tier ? DARK[k] : "#D3D1C7");   // tier pips
     if (!maxed && !locked) hits.unshift([r, "upgrade", p + 1]);
     y += 56;
+  }
+  if (aim >= 0) {   // targeting, like BTD: < First >
+    box(px + 8, y, rw, 38, PAPER, "#D3D1C7", 1, 10);
+    txt(`Target:  ${TARGET_NAMES[aim]}`, px + 8 + rw / 2, y + 25, 14, INK, "center", 700);
+    for (const side of [-1, 1]) {
+      const ar = [px + 8 + (side < 0 ? 0 : rw - 44), y, 44, 38], ax = ar[0] + 22, ay = y + 19;
+      box(...ar, "#fff", "#B4B2A9", 1, 10);
+      poly([[ax + 5 * side, ay], [ax - 4 * side, ay - 7], [ax - 4 * side, ay + 7]], DARK[k]);
+      hits.unshift([ar, "target", side]);
+    }
+    y += 44;
   }
   const sell = [px + 8, y, rw, 38]; box(...sell, "#FCEBEB", "#E24B4A", 1, 10);
   txt(`Sell for ${fmt(G.sell_value(selected))}`, px + 8 + rw / 2, y + 25, 14, "#791F1F", "center", 700);
