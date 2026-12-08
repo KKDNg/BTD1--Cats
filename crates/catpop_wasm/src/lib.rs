@@ -53,6 +53,37 @@ pub extern "C" fn bytes_ptr() -> *const u8 {
     BYTES.with(|b| b.borrow().as_ptr())
 }
 
+/// The game as save text, for between rounds. Read it with `bytes_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn save_text() -> u32 {
+    put_text(with(|g| g.save_text()))
+}
+
+/// Room for `n` bytes of text from the page; it writes there, then calls
+/// `load_save(n)`.
+#[unsafe(no_mangle)]
+pub extern "C" fn text_in(n: u32) -> *mut u8 {
+    BYTES.with(|b| {
+        let mut b = b.borrow_mut();
+        b.clear();
+        b.resize(n as usize, 0);
+        b.as_mut_ptr()
+    })
+}
+
+/// Resume from save text placed by `text_in`. 1 if it loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn load_save(n: u32) -> i32 {
+    let text = BYTES.with(|b| String::from_utf8_lossy(&b.borrow()[..n as usize]).into_owned());
+    match Game::from_save(&text) {
+        Some(loaded) => {
+            with(|g| *g = loaded);
+            1
+        }
+        None => 0,
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn reset() {
     with(|g| *g = Game::new());

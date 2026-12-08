@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<title>BTD1--Cats</title>
+<title>Bloons TD 1 Clone</title>
 <style>
 html,body{margin:0;height:100%;background:#7FA65A;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif}
 canvas{display:block;margin:0 auto}
@@ -43,6 +43,7 @@ let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 
 // UI state
 let placing = -1, selected = 0, showSettings = false, fast = false;
+let inMenu = true, saveRound = 0, lastSaved = "";   // title screen; round the saved game resumes at
 let soundOn = true, musicOn = true;
 let banner = "", bannerT = 0;
 let mouse = {x: -1, y: -1}, dragging = false, dragFrom = -1, dragLeft = false;
@@ -53,6 +54,29 @@ const swing = {}, whichArm = {}, mood = {};
 let effects = [], hits = [];
 
 function floats(n) { return new Float32Array(mem.buffer, G.floats_ptr(), n).slice(); }
+// ---- saving: the game saves itself between rounds; quitting mid-round
+// resumes at the start of that round, like BTD.
+const SAVE_KEY = "bloons-td-1-clone-save";
+function readSave() { try { return localStorage.getItem(SAVE_KEY) || ""; } catch (e) { return ""; } }
+function writeSave(t) { try { if (t) localStorage.setItem(SAVE_KEY, t); else localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+function loadText(t) {
+  const b = new TextEncoder().encode(t);
+  new Uint8Array(mem.buffer, G.text_in(b.length), b.length).set(b);
+  return G.load_save(b.length) === 1;
+}
+function checkSave() {
+  saveRound = 0;
+  const t = readSave();
+  if (t && loadText(t)) saveRound = G.round();
+  G.reset();
+}
+function autosave() {
+  if (inMenu) return;
+  const ph = G.phase();
+  if (ph === 0) { const t = text(G.save_text()); if (t !== lastSaved) { writeSave(t); lastSaved = t; } }
+  else if (ph >= 2 && lastSaved !== "over") { writeSave(""); lastSaved = "over"; }
+}
+function resetUi() { placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
 function text(n) { return new TextDecoder().decode(new Uint8Array(mem.buffer, G.bytes_ptr(), n)); }
 
 async function boot() {
@@ -66,6 +90,7 @@ async function boot() {
   }
   document.getElementById("msg").remove();
   MW = G.map_width() * CELL; MH = G.map_height() * CELL;
+  checkSave();
   resize();
   addEventListener("resize", resize);
   cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; if (dragging && !onHit(p, "shop", dragFrom)) dragLeft = true; });
@@ -77,12 +102,12 @@ async function boot() {
   let last = performance.now(), acc = 0;
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!showSettings) {
+    if (!showSettings && !inMenu) {
       acc += dt * (fast ? 2 : 1);
       const step = G.step_seconds(), n = Math.floor(acc / step);
       if (n > 0) { acc -= n * step; G.advance(Math.min(n, 12)); }
     }
-    handleEvents(); tick(dt); draw();
+    handleEvents(); autosave(); tick(dt); draw();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -162,7 +187,7 @@ const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y
 function press(p) {
   cardUp = false;
   // Pressing a shop cat starts a drag; everything else acts on press.
-  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings) {
+  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings && !inMenu) {
     if (G.money() >= G.cat_cost(h[2]) && G.phase() < 2) { selected = 0; placing = h[2]; dragging = true; dragFrom = h[2]; dragLeft = false; }
     return;
   }
@@ -202,7 +227,7 @@ function nearestCat(p) {
 }
 function tap(p) {
   for (const h of hits) if (inRect(h[0], p)) { act(h[1], h[2]); return; }
-  if (showSettings) return;
+  if (showSettings || inMenu) return;
   if (!inMap(p)) { placing = -1; selected = 0; return; }
   if (placing >= 0) { const g = ghost(p, false); if (g.ok && G.place(placing, g.x, g.y)) placing = -1; return; }
   selected = nearestCat(p);
@@ -217,8 +242,10 @@ function act(a, arg) {
     case "close_settings": showSettings = false; break;
     case "sound": soundOn = !soundOn; break;
     case "music": musicOn = !musicOn; break;
-    case "restart": G.reset(); placing = -1; selected = 0; showSettings = false; fast = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; break;
-    case "quit": showSettings = false; break;
+    case "restart": G.reset(); resetUi(); break;
+    case "quit": autosave(); resetUi(); checkSave(); inMenu = true; break;
+    case "continue": resetUi(); if (loadText(readSave())) { lastSaved = text(G.save_text()); inMenu = false; } else checkSave(); break;
+    case "new_game": G.reset(); resetUi(); lastSaved = ""; inMenu = false; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
     case "sell": G.sell(selected); selected = 0; break;
@@ -498,6 +525,7 @@ function draw() {
   hits = [];
   const route = floats(G.route()), cats = floats(G.cats());
   drawMap(route);
+  if (inMenu) { drawMenu(); return; }
   drawCats(cats);
   const b = floats(G.bloons());
   // x, y, tier, flags (1 frozen, 2 regrow), hp, heading
@@ -850,7 +878,28 @@ function drawSettings() {
     hits.unshift([[r[0], y, 300, 44], a]); y += 48;
   }
   const rb = [r[0] + 16, y + 10, 128, 44]; box(...rb, PAPER, "#B4B2A9", 1, 10); txt("Restart game", rb[0] + 64, rb[1] + 28, 15, INK, "center"); hits.unshift([rb, "restart"]);
-  const qb = [r[0] + 156, y + 10, 128, 44]; box(...qb, "#FCEBEB", "#E24B4A", 1, 10); txt("Back to game", qb[0] + 64, qb[1] + 28, 15, "#791F1F", "center"); hits.unshift([qb, "quit"]);
+  const qb = [r[0] + 156, y + 10, 128, 44]; box(...qb, "#FCEBEB", "#E24B4A", 1, 10); txt("Quit to menu", qb[0] + 64, qb[1] + 28, 15, "#791F1F", "center"); hits.unshift([qb, "quit"]);
+}
+
+function drawMenu() {
+  hits = [];
+  ctx.fillStyle = "rgba(245,242,232,0.78)"; ctx.fillRect(0, 0, W, H);
+  hits.push([[0, 0, W, H], "noop"]);
+  const cx = W / 2;
+  txt("Bloons TD 1 Clone", cx, 92, 40, INK, "center", 700);
+  [0, 4, 6].forEach((k, i) => catFace(cx - 90 + i * 90, 140, 1.15, k, ""));
+  bloon(cx - 150, 132, 11, 0, false, false);
+  bloon(cx + 150, 132, 11, 4, false, false);
+  let y = 186;
+  const buttons = [];
+  if (saveRound > 0) buttons.push([`Continue  (Round ${String(saveRound).padStart(2, "0")})`, "continue", true]);
+  buttons.push(["New game", "new_game", saveRound === 0]);
+  for (const [label, a, main] of buttons) {
+    const r = [cx - 120, y, 240, 48];
+    box(...r, main ? GREEN : "#fff", main ? "#0F6E56" : "#B4B2A9", 2, 12);
+    txt(label, cx, y + 31, 18, main ? "#fff" : INK, "center");
+    hits.unshift([r, a]); y += 60;
+  }
 }
 
 boot();

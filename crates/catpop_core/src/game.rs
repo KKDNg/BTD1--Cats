@@ -316,6 +316,66 @@ impl Game {
         Some(id)
     }
 
+    // ---- Save and resume ------------------------------------------------
+
+    /// The game as a short line of text, for saving between rounds:
+    /// `catpop1|round|money|lives|kind,x,y,p1,p2;...`. Only meaningful while
+    /// idle: a game quit mid-round resumes from the start of that round.
+    pub fn save_text(&self) -> String {
+        let cats: Vec<String> = self
+            .cats
+            .iter()
+            .map(|c| {
+                let k = CatKind::ALL.iter().position(|k| *k == c.cat.kind).unwrap_or(0);
+                format!("{},{},{},{},{}", k, c.cat.at.x, c.cat.at.y, c.bought.p1, c.bought.p2)
+            })
+            .collect();
+        format!("catpop1|{}|{}|{}|{}", self.round, self.money, self.lives, cats.join(";"))
+    }
+
+    /// A fresh game set up from `save_text`. None if the text is damaged or
+    /// from an older version that no longer fits.
+    pub fn from_save(text: &str) -> Option<Game> {
+        let f: Vec<&str> = text.trim().split('|').collect();
+        if f.len() != 5 || f[0] != "catpop1" {
+            return None;
+        }
+        let mut g = Game::new();
+        let round: u32 = f[1].parse().ok()?;
+        if round < 1 || round > g.total_rounds() {
+            return None;
+        }
+        g.round = round;
+        g.money = f[2].parse().ok()?;
+        g.lives = f[3].parse().ok()?;
+        if g.lives == 0 {
+            return None;
+        }
+        for c in f[4].split(';').filter(|c| !c.is_empty()) {
+            let n: Vec<i32> = c.split(',').map(|v| v.parse().ok()).collect::<Option<_>>()?;
+            if n.len() != 5 {
+                return None;
+            }
+            let kind = *CatKind::ALL.get(n[0] as usize)?;
+            let at = GridPos::new(n[1], n[2]);
+            let (p1, p2) = (n[3], n[4]);
+            let ok = (0..=3).contains(&p1) && (0..=3).contains(&p2) && p1.min(p2) <= 2;
+            if !ok || g.can_place(kind, at).is_err() {
+                return None;
+            }
+            let id = g.id();
+            g.cats.push(PlacedCat {
+                id,
+                cat: Cat { kind, at, cooldown: 0.0 },
+                bought: Bought { p1: p1 as u8, p2: p2 as u8 },
+                aim: -0.6,
+                shots: 0,
+                stun: 0.0,
+            });
+        }
+        Some(g)
+    }
+
     pub fn cat(&self, id: u32) -> Option<&PlacedCat> {
         self.cats.iter().find(|c| c.id == id)
     }
@@ -1278,5 +1338,26 @@ mod tests {
         }
         assert!(g.bloons.iter().find(|b| b.id == r).unwrap().rush > 0.0);
         assert!(g.events.iter().any(|e| matches!(e, Event::Stomp { .. })));
+    }
+
+    #[test]
+    fn save_and_resume() {
+        let mut g = Game::new();
+        g.money = 5000;
+        let spot = (0..g.map.width)
+            .flat_map(|x| (0..g.map.height).map(move |y| GridPos::new(x, y)))
+            .find(|p| g.can_place(CatKind::Dart, *p).is_ok())
+            .unwrap();
+        let id = g.place(CatKind::Dart, spot).unwrap();
+        g.upgrade(id, 2).unwrap();
+        g.round = 7;
+        g.lives = 2000;
+        let text = g.save_text();
+        let h = Game::from_save(&text).expect("loads");
+        assert_eq!(h.save_text(), text);
+        assert_eq!((h.round, h.money, h.lives), (7, g.money, 2000));
+        assert_eq!(h.cats[0].bought, g.cats[0].bought);
+        assert!(Game::from_save("nonsense").is_none());
+        assert!(Game::from_save("catpop1|99|0|1|").is_none());
     }
 }

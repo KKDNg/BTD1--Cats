@@ -98,6 +98,24 @@ impl CatGame {
         self.game.total_rounds() as i64
     }
 
+    /// The game as save text, for between rounds.
+    #[func]
+    fn save_text(&self) -> GString {
+        GString::from(self.game.save_text().as_str())
+    }
+
+    /// Resume from save text. False if it was damaged or out of date.
+    #[func]
+    fn load_save(&mut self, text: GString) -> bool {
+        match Game::from_save(&text.to_string()) {
+            Some(g) => {
+                self.game = g;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Pre-round comment for round `n` (empty if none).
     #[func]
     fn round_comment(&self, n: i64) -> GString {

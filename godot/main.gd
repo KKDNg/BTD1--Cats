@@ -64,6 +64,10 @@ var drag_from_shop := -1           # shop slot the drag started on
 var pointer := Vector2(-999, -999)
 var selected := 0                  # selected cat id, or 0
 var show_settings := false
+var in_menu := true                # the title screen with Continue / New game
+var save_round := 0                # round the saved game resumes at, or 0 = no save
+var last_saved := ""
+const SAVE_PATH := "user://save.txt"
 var sound_on := true
 var music_on := true
 var banner := ""
@@ -88,6 +92,37 @@ func _ready() -> void:
 	game = CatGame.new()
 	font = ThemeDB.fallback_font
 	_layout()
+	_check_save()
+
+
+# ================================================================== saving
+# The game saves itself between rounds. Quitting mid-round resumes at the
+# start of that round, like BTD.
+
+func _check_save() -> void:
+	save_round = 0
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var text := FileAccess.get_file_as_string(SAVE_PATH)
+	var probe := CatGame.new()
+	if probe.load_save(text):
+		save_round = probe.round()
+
+
+func _autosave() -> void:
+	if in_menu:
+		return
+	var ph := game.phase()
+	if ph == 0:
+		var text := game.save_text()
+		if text != last_saved:
+			var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+			if f:
+				f.store_string(text)
+				last_saved = text
+	elif ph >= 2 and last_saved != "over":
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+		last_saved = "over"
 
 
 func _layout() -> void:
@@ -112,7 +147,7 @@ func _layout() -> void:
 
 
 func _process(delta: float) -> void:
-	if not show_settings:
+	if not show_settings and not in_menu:
 		acc += delta * (2.0 if fast else 1.0)
 		var step: float = game.step_seconds()
 		var n := int(acc / step)
@@ -120,6 +155,7 @@ func _process(delta: float) -> void:
 			acc -= n * step
 			game.advance(min(n, 12))
 	_handle_events()
+	_autosave()
 	_tick_animations(delta)
 	queue_redraw()
 
@@ -246,7 +282,7 @@ func _press(p: Vector2) -> void:
 	card_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
-		if h[0].has_point(p) and h[1] == "shop" and not show_settings:
+		if h[0].has_point(p) and h[1] == "shop" and not show_settings and not in_menu:
 			if game.money() >= game.cat_cost(h[2]) and game.phase() < 2:
 				selected = 0
 				placing = h[2]
@@ -322,7 +358,7 @@ func _tap(p: Vector2) -> void:
 		if h[0].has_point(p):
 			_do(h[1], h[2])
 			return
-	if show_settings:
+	if show_settings or in_menu:
 		return
 	if not _in_map(p):
 		placing = -1
@@ -363,6 +399,21 @@ func _do(action: String, arg) -> void:
 			game.reset()
 			_reset_ui()
 		"quit":
+			_autosave()
+			_reset_ui()
+			_check_save()
+			in_menu = true
+		"continue":
+			game.load_save(FileAccess.get_file_as_string(SAVE_PATH))
+			_reset_ui()
+			last_saved = game.save_text()
+			in_menu = false
+		"new_game":
+			game.reset()
+			_reset_ui()
+			last_saved = ""
+			in_menu = false
+		"exit":
 			get_tree().quit()
 		"close_card":
 			selected = 0
@@ -393,6 +444,9 @@ func _reset_ui() -> void:
 func _draw() -> void:
 	hits.clear()
 	_draw_map()
+	if in_menu:
+		_draw_menu()
+		return
 	_draw_cats()
 	_draw_effects(true)
 	_draw_bloons()
@@ -406,6 +460,32 @@ func _draw() -> void:
 		_draw_card()
 	if show_settings:
 		_draw_settings()
+
+
+func _draw_menu() -> void:
+	hits.clear()
+	draw_rect(Rect2(0, 0, W, H), Color(0.96, 0.95, 0.91, 0.78))
+	hits.append([Rect2(0, 0, W, H), "noop", null])
+	var cx := W / 2.0
+	_text(Vector2(0, 92), "Bloons TD 1 Clone", 40, INK, HORIZONTAL_ALIGNMENT_CENTER, W)
+	# a few cats and bloons along the title
+	for i in 3:
+		_draw_cat_face(Vector2(cx - 90 + i * 90, 140), 1.15, [0, 4, 6][i], "")
+	_draw_bloon(Vector2(cx - 150, 132), 11.0, 0, false)
+	_draw_bloon(Vector2(cx + 150, 132), 11.0, 4, false)
+	var y := 186.0
+	var buttons := []
+	if save_round > 0:
+		buttons.append(["Continue  (Round %02d)" % save_round, "continue", true])
+	buttons.append(["New game", "new_game", save_round == 0])
+	if desktop and not OS.has_feature("web"):
+		buttons.append(["Quit", "exit", false])
+	for b in buttons:
+		var r := Rect2(Vector2(cx - 120, y), Vector2(240, 48))
+		_box(r, GREEN if b[2] else Color.WHITE, Color("#0F6E56") if b[2] else Color("#B4B2A9"), 2.0)
+		_text(r.position + Vector2(0, 31), b[0], 18, Color.WHITE if b[2] else INK, HORIZONTAL_ALIGNMENT_CENTER, 240)
+		hits.push_front([r, b[1], null])
+		y += 60
 
 
 func mp(v: Vector2) -> Vector2:
