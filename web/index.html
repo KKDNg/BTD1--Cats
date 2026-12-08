@@ -45,7 +45,7 @@ let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 let placing = -1, selected = 0, showSettings = false;
 const SPEEDS = [1, 2, 4, 8];
 const TARGET_NAMES = ["First", "Last", "Close", "Strong"];
-let speed = (() => { try { const v = +localStorage.getItem("bloons-td-1-clone-speed"); return SPEEDS.includes(v) ? v : 1; } catch (e) { return 1; } })();   // sticks between rounds and games
+let speed = 1;   // sticks between rounds; back to 1x for a new or resumed game
 let inMenu = true, saveRound = 0, lastSaved = "";   // title screen; round the saved game resumes at
 let soundOn = true, musicOn = true;
 let banner = "", bannerT = 0;
@@ -241,15 +241,15 @@ function act(a, arg) {
       if (placing === arg) placing = -1;
       else if (G.money() >= G.cat_cost(arg) && G.phase() < 2) placing = arg; break;
     case "play": if (G.phase() === 0) G.start_round();
-      else if (G.phase() === 1) { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; try { localStorage.setItem("bloons-td-1-clone-speed", speed); } catch (e) {} } break;
+      else if (G.phase() === 1) speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; break;
     case "settings": showSettings = true; cancelPlace(); break;
     case "close_settings": showSettings = false; break;
     case "sound": soundOn = !soundOn; break;
     case "music": musicOn = !musicOn; break;
-    case "restart": G.reset(); resetUi(); break;
+    case "restart": G.reset(); resetUi(); speed = 1; break;
     case "quit": autosave(); resetUi(); checkSave(); inMenu = true; break;
-    case "continue": resetUi(); if (loadText(readSave())) { lastSaved = text(G.save_text()); inMenu = false; } else checkSave(); break;
-    case "new_game": G.reset(); resetUi(); lastSaved = ""; inMenu = false; break;
+    case "continue": resetUi(); if (loadText(readSave())) { lastSaved = text(G.save_text()); speed = 1; inMenu = false; } else checkSave(); break;
+    case "new_game": G.reset(); resetUi(); lastSaved = ""; speed = 1; inMenu = false; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
     case "target": { const t = G.cat_target(selected); if (t >= 0) G.set_target(selected, (t + arg + 4) % 4); break; }

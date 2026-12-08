@@ -54,9 +54,8 @@ const GREEN := Color("#1D9E75")
 var game: CatGame
 var font: Font
 var acc := 0.0
-var speed := 1                     # 1x, 2x, 4x or 8x; sticks between rounds and games
+var speed := 1                     # 1x, 2x, 4x or 8x; sticks between rounds, back to 1x for a new or resumed game
 const SPEEDS := [1, 2, 4, 8]
-const PREFS_PATH := "user://prefs.cfg"
 var paused_for_settings := false
 
 # UI state
@@ -96,10 +95,6 @@ func _ready() -> void:
 	font = ThemeDB.fallback_font
 	_layout()
 	_check_save()
-	var cfg := ConfigFile.new()
-	if cfg.load(PREFS_PATH) == OK:
-		var v: int = cfg.get_value("game", "speed", 1)
-		speed = v if v in SPEEDS else 1
 
 
 # ================================================================== saving
@@ -391,9 +386,6 @@ func _do(action: String, arg) -> void:
 				game.start_round()
 			elif game.phase() == 1:
 				speed = SPEEDS[(SPEEDS.find(speed) + 1) % SPEEDS.size()]
-				var cfg := ConfigFile.new()
-				cfg.set_value("game", "speed", speed)
-				cfg.save(PREFS_PATH)
 		"settings":
 			show_settings = true
 			_cancel_place()
@@ -406,6 +398,7 @@ func _do(action: String, arg) -> void:
 		"restart":
 			game.reset()
 			_reset_ui()
+			speed = 1
 		"quit":
 			_autosave()
 			_reset_ui()
@@ -415,11 +408,13 @@ func _do(action: String, arg) -> void:
 			game.load_save(FileAccess.get_file_as_string(SAVE_PATH))
 			_reset_ui()
 			last_saved = game.save_text()
+			speed = 1
 			in_menu = false
 		"new_game":
 			game.reset()
 			_reset_ui()
 			last_saved = ""
+			speed = 1
 			in_menu = false
 		"exit":
 			get_tree().quit()
