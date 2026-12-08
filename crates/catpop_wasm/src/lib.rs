@@ -181,6 +181,12 @@ pub extern "C" fn cat_range(k: i32) -> f32 {
     kind(k).map_or(0.0, |k| k.stats().range_cells)
 }
 
+/// Range a cat would have placed at (x, y), with any Yarn Ball Cat boost.
+#[unsafe(no_mangle)]
+pub extern "C" fn cat_range_at(k: i32, x: i32, y: i32) -> f32 {
+    with(|g| kind(k).map_or(0.0, |k| g.range_at(k, GridPos::new(x, y))))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn can_place(k: i32, x: i32, y: i32) -> i32 {
     with(|g| {

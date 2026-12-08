@@ -43,7 +43,7 @@ let mapScale = 1, mapOX = 0, mapOY = 6, MW = 640, MH = 480;
 
 // UI state
 let placing = -1, selected = 0, showSettings = false;
-const SPEEDS = [1, 2, 4, 8];
+const SPEEDS = [1, 2, 4, 8, 16];
 const TARGET_NAMES = ["First", "Last", "Close", "Strong"];
 let speed = 1;   // sticks between rounds; back to 1x for a new or resumed game
 let inMenu = true, saveRound = 0, lastSaved = "";   // title screen; round the saved game resumes at
@@ -696,10 +696,21 @@ function drawPlacing(route, cats) {
   const aim = dragging ? {x: mouse.x, y: mouse.y - LIFT} : mouse;
   const gh = ghost(mouse, dragging);
   if (dragging) { ell(mouse.x, mouse.y, 10, 10, "rgba(0,0,0,0.18)"); const [gx, gy] = cp(gh.x + 1, gh.y + 1); line(mouse.x, mouse.y, gx, gy, "rgba(0,0,0,0.18)", 2); }
+  if (placing !== YARN)   // Yarn Ball Cat circles, so you can see where the boost reaches
+    for (let i = 0; i < cats.length; i += 9) if (cats[i+1] === YARN) {
+      const [yx, yy] = cp(cats[i+2] + 1, cats[i+3] + 1), yr = cats[i+7] * c;
+      ctx.globalAlpha = 0.45; ell(yx, yy, yr, yr, DARK[YARN] + "29", DARK[YARN], 1.5); ctx.globalAlpha = 1;
+    }
   if (inMap(aim)) {
-    const tx = gh.x, ty = gh.y, ok = gh.ok;
-    const [cx, cy] = cp(tx + 1, ty + 1), r = G.cat_range(placing) * c, col = ok ? GREEN : "#E24B4A";
-    if (G.cat_range(placing) < WHOLE_MAP) ell(cx, cy, r, r, col + "1F", col, 2);   // the sniper reaches everywhere
+    const tx = gh.x, ty = gh.y, ok = gh.ok, base = G.cat_range(placing), reach = G.cat_range_at(placing, tx, ty);
+    const [cx, cy] = cp(tx + 1, ty + 1), r = reach * c, col = ok ? GREEN : "#E24B4A";
+    if (base < WHOLE_MAP) {   // the sniper reaches everywhere
+      ell(cx, cy, r, r, col + "1F", col, 2);
+      if (reach > base + 0.001) {   // inside a Yarn Ball Cat's circle: show the normal range too, and the boost
+        ctx.globalAlpha = 0.45; ell(cx, cy, base * c, base * c, null, col, 1); ctx.globalAlpha = 1;
+        txt(`+${Math.round((reach / base - 1) * 100)}% range`, cx, Math.max(cy - r - 6, cp(0, 0)[1] + 16), 12, DARK[YARN], "center", 700);
+      }
+    }
     const [x, y] = cp(tx, ty); ctx.fillStyle = col + "80"; ctx.fillRect(x, y, 2 * c, 2 * c); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x, y, 2 * c, 2 * c);
     catFace(cx, cy, mapScale, placing, "");
   }

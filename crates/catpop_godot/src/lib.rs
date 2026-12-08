@@ -166,6 +166,12 @@ impl CatGame {
         kind(k).map_or(0.0, |k| k.stats().range_cells)
     }
 
+    /// Range a cat would have placed at (x, y), with any Yarn Ball Cat boost.
+    #[func]
+    fn cat_range_at(&self, k: i64, x: i64, y: i64) -> f32 {
+        kind(k).map_or(0.0, |k| self.game.range_at(k, GridPos::new(x as i32, y as i32)))
+    }
+
     #[func]
     fn can_place(&self, k: i64, x: i64, y: i64) -> bool {
         kind(k).is_some_and(|k| {

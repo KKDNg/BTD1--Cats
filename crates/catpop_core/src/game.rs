@@ -486,6 +486,28 @@ impl Game {
         Some(e)
     }
 
+    /// The range a `kind` cat would have if placed at `at`, including the
+    /// boost from any Yarn Ball Cat whose circle covers that spot. Shown while
+    /// placing, like BTD, so you can see whether the new cat is in range.
+    pub fn range_at(&self, kind: CatKind, at: GridPos) -> f32 {
+        let base = kind.stats().range_cells;
+        if kind == CatKind::Yarn {
+            return base;
+        }
+        let centre = Cat { kind, at, cooldown: 0.0 }.centre();
+        let boost = self
+            .cats
+            .iter()
+            .filter(|y| y.cat.kind == CatKind::Yarn)
+            .filter(|y| {
+                let yc = y.cat.centre();
+                (yc.0 - centre.0).hypot(yc.1 - centre.1) <= y.stats().range_cells
+            })
+            .map(|y| if y.bought.p2 >= 1 { LONG_YARN_RANGE } else { YARN_RANGE })
+            .fold(1.0f32, f32::max);
+        base * boost
+    }
+
     pub fn sell_value(&self, id: u32) -> u32 {
         self.cat(id)
             .map(|c| upgrade::sell_value(&c.cat.kind.stats(), c.bought))
@@ -1259,6 +1281,20 @@ mod tests {
         b.distance = distance;
         g.bloons.push(b);
         id
+    }
+
+    #[test]
+    fn placing_near_yarn_shows_bigger_range() {
+        let (mut g, _) = with_cat(CatKind::Yarn, GridPos::new(2, 2), 0, 0);
+        let base = CatKind::Dart.stats().range_cells;
+        let near = (0..g.map.width)
+            .flat_map(|x| (0..g.map.height).map(move |y| GridPos::new(x, y)))
+            .find(|p| g.can_place(CatKind::Dart, *p).is_ok() && (p.x - 2).abs() + (p.y - 2).abs() <= 2)
+            .unwrap();
+        assert!((g.range_at(CatKind::Dart, near) - base * YARN_RANGE).abs() < 1e-4);
+        assert_eq!(g.range_at(CatKind::Dart, GridPos::new(28, 14)), base);
+        let id = g.place(CatKind::Dart, near).unwrap();
+        assert_eq!(g.cat_stats(id).unwrap().range_cells, g.range_at(CatKind::Dart, near));
     }
 
     #[test]

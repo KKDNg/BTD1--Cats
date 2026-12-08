@@ -55,7 +55,7 @@ var game: CatGame
 var font: Font
 var acc := 0.0
 var speed := 1                     # 1x, 2x, 4x or 8x; sticks between rounds, back to 1x for a new or resumed game
-const SPEEDS := [1, 2, 4, 8]
+const SPEEDS := [1, 2, 4, 8, 16]
 var paused_for_settings := false
 
 # UI state
@@ -1152,13 +1152,27 @@ func _draw_placing() -> void:
 		# a soft dot where the finger is, joined to the lifted cat
 		draw_circle(pointer, 10.0, Color(0, 0, 0, 0.18))
 		draw_line(pointer, cp(Vector2(t) + Vector2(1, 1)), Color(0, 0, 0, 0.18), 2.0)
+	# Yarn Ball Cat circles, so you can see where the boost reaches
+	if placing != YARN:
+		for i in range(0, cats.size(), 9):
+			if int(cats[i + 1]) == YARN:
+				var yc := cp(Vector2(cats[i + 2], cats[i + 3]) + Vector2(1, 1))
+				var yr: float = cats[i + 7] * CELL_PX * map_scale
+				draw_circle(yc, yr, Color(DARK[YARN], 0.07))
+				draw_arc(yc, yr, 0, TAU, 64, Color(DARK[YARN], 0.45), 1.5)
 	if _in_map(aim):
 		var centre := cp(Vector2(t) + Vector2(1, 1))
-		var r: float = game.cat_range(placing) * CELL_PX * map_scale
+		var base_r: float = game.cat_range(placing)
+		var reach: float = game.cat_range_at(placing, t.x, t.y)
+		var r: float = reach * CELL_PX * map_scale
 		var col := Color("#1D9E75") if ok else Color("#E24B4A")
-		if game.cat_range(placing) < WHOLE_MAP:   # the sniper reaches everywhere
+		if base_r < WHOLE_MAP:   # the sniper reaches everywhere
 			draw_circle(centre, r, Color(col, 0.12))
 			draw_arc(centre, r, 0, TAU, 64, col, 2.0)
+			if reach > base_r + 0.001:
+				# inside a Yarn Ball Cat's circle: show the normal range too, and the boost
+				draw_arc(centre, base_r * CELL_PX * map_scale, 0, TAU, 64, Color(col, 0.45), 1.0)
+				_text(Vector2(centre.x - 60, maxf(centre.y - r - 6, cp(Vector2.ZERO).y + 16)), "+%d%% range" % roundi((reach / base_r - 1.0) * 100.0), 12, DARK[YARN], HORIZONTAL_ALIGNMENT_CENTER, 120)
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), Color(col, 0.5))
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
 		_draw_cat_face(centre, map_scale, placing, "")
