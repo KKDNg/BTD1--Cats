@@ -96,7 +96,9 @@ async function boot() {
   checkSave();
   resize();
   addEventListener("resize", resize);
-  cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; if (dragging && !onHit(p, "shop", dragFrom)) dragLeft = true; });
+  cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; if (dragging && !onHit(p, "shop", dragFrom)) dragLeft = true; if (e.pointerType === "mouse") hoverShop(p); });
+  // browsers only allow sound after the first click or key press
+  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, startAudio, { once: false });
   cv.addEventListener("contextmenu", e => { e.preventDefault(); cancelPlace(); selected = 0; });
   cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; press(p); });
   cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
@@ -159,6 +161,7 @@ function handleEvents() {
       else if (k === 2) mood[a] = ["sneeze", 0.6];
     }
     else if (t === 4) effects.push(c === NUGGET_TIER ? ["crumbs", a * CELL, b * CELL, 0, 0, 0.35, "#C78535"] : ["pop", a * CELL, b * CELL, Math.random() * 6.283, 0, 0.35, TIER[c]]);
+    if (t === 4) playPop(c);
     else if (t === 12) effects.push(["roar", a * CELL, b * CELL, 3 * CELL, 0, 0.8, "#E24B4A"]);
     else if (t === 13) effects.push(["stomp", a * CELL, b * CELL, 2.5 * CELL, 0, 0.5, "#8A5A1E"]);
     else if (t === 14) effects.push(["splat", a * CELL, b * CELL, 1.2 * CELL, 0, 4, "#C0281E"]);
@@ -502,6 +505,7 @@ function bloon(x, y, r, tier, frozen, regrow, hp = 1, heading = 0, showHits = fa
   if (tier === NUGGET_TIER) { nugget(x, y, r * 4.0, heading, hp, showHits); return; }
   if (tier === FISH_TIER) { fish(x, y, r * 2.4, heading, hp, showHits); return; }
   const edge = frozen ? "#378ADD" : tier === CERAMIC_TIER ? "#7A3E14" : "#444441";
+  ell(x + r * 0.2, y + r * 1.55, r * 0.6, r * 0.2, "rgba(0,0,0,0.12)");
   poly([[x, y + r * 1.05], [x - r * 0.3, y + r * 1.5], [x + r * 0.3, y + r * 1.5]], TIER[tier]);
   // the body: a heart for Regrow bloons, otherwise a round bloon
   const shape = s => regrow ? heartPts(x, y, r * s) : ovalPts(x, y, r * 0.85 * s, r * s);
@@ -550,21 +554,49 @@ function draw() {
   if (showSettings) drawSettings();
 }
 
+let decor = null;   // [x, y, kind] grass decorations, worked out once
+function makeDecor(route, w, h) {
+  // scatter tufts, flowers and pebbles on about 1 grass cell in 7, away from the track
+  decor = [];
+  const segDist = (px, py, ax, ay, bx, by) => {
+    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0;
+    return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let near = false;
+    for (let i = 0; i + 3 < route.length; i += 2) if (segDist(x + 0.5, y + 0.5, route[i], route[i+1], route[i+2], route[i+3]) < 1) { near = true; break; }
+    if (near) continue;
+    const hsh = Math.imul(x, 73856093) ^ Math.imul(y, 19349663), m = ((hsh % 7) + 7) % 7, q = ((Math.trunc(hsh / 7) % 5) + 5) % 5;
+    if (m === 0) decor.push([x, y, q < 3 ? q : 0]);
+  }
+}
 function drawMap(route) {
-  ctx.fillStyle = "#B8D98C"; ctx.fillRect(mapOX, mapOY, MW * mapScale, MH * mapScale);
+  const w = G.map_width(), h = G.map_height(), c = CELL * mapScale, s = mapScale;
+  // grass in two soft shades, like a mown lawn
+  ctx.fillStyle = "#B3D886"; ctx.fillRect(mapOX, mapOY, MW * mapScale, MH * mapScale);
+  ctx.fillStyle = "#ABD27D";
+  for (let y = 0; y < h; y++) for (let x = (y % 2); x < w; x += 2) { const [px, py] = cp(x, y); ctx.fillRect(px, py, c, c); }
+  if (!decor) makeDecor(route, w, h);
+  for (const [x, y, k] of decor) {
+    const [cx, cy] = cp(x + 0.5, y + 0.5);
+    if (k === 0) for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i - 1) * 0.45; line(cx, cy + 4 * s, cx + 4 * Math.cos(a) * s, cy + (4 + 7 * Math.sin(a)) * s, "#7FAF52", 1.4 * s); }
+    else if (k === 1) { for (let i = 0; i < 5; i++) { const a = Math.PI * 2 * i / 5; ell(cx + Math.cos(a) * 2.4 * s, cy + Math.sin(a) * 2.4 * s, 1.7 * s, 1.7 * s, "#fff"); } ell(cx, cy, 1.4 * s, 1.4 * s, "#F5C342"); }
+    else ell(cx + s, cy + 2 * s, 3.2 * s, 2.2 * s, "#9DB98A", "#7E9C6C", 1);
+  }
+  // the track: a sandy path with a darker rim
   const pts = [cp(route[0] - 0.5, route[1])];
   for (let i = 0; i < route.length; i += 2) pts.push(cp(route[i], route[i+1]));
   pts.push(cp(route[route.length - 2], route[route.length - 1] - 0.5));
-  for (const [col, w] of [["#9E9C94", 24], ["#C9C6BC", 18]]) {
+  for (const [col, lw] of [["#B79363", 24], ["#E6CF9C", 19], ["#EAD6A8", 9]]) {
     ctx.beginPath(); ctx.moveTo(...pts[0]); for (const p of pts.slice(1)) ctx.lineTo(...p);
-    ctx.strokeStyle = col; ctx.lineWidth = w * mapScale; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = lw * mapScale; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.stroke();
   }
-  const strong = placing >= 0, w = G.map_width(), h = G.map_height();
-  ctx.strokeStyle = strong ? "rgba(23,52,4,0.45)" : "rgba(255,255,255,0.28)"; ctx.lineWidth = strong ? 1.4 : 1;
-  ctx.beginPath();
-  for (let x = 0; x <= w; x++) { const a = cp(x, 0), b = cp(x, h); ctx.moveTo(...a); ctx.lineTo(...b); }
-  for (let y = 0; y <= h; y++) { const a = cp(0, y), b = cp(w, y); ctx.moveTo(...a); ctx.lineTo(...b); }
-  ctx.stroke();
+  if (placing >= 0) {   // grid only while placing a cat
+    ctx.strokeStyle = "rgba(23,52,4,0.4)"; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (let x = 0; x <= w; x++) { const a = cp(x, 0), b = cp(x, h); ctx.moveTo(...a); ctx.lineTo(...b); }
+    for (let y = 0; y <= h; y++) { const a = cp(0, y), b = cp(w, y); ctx.moveTo(...a); ctx.lineTo(...b); }
+    ctx.stroke();
+  }
 }
 
 function drawCats(cats) {
@@ -582,6 +614,7 @@ function drawCats(cats) {
     const isGoose = k === 4 && p1 >= 3;        // Super Cat, path 1 tier 3
     const isPecker = k === 4 && p2 >= 3;       // Super Cat, path 2 tier 3
     const sw = swing[id] || 0;
+    { const [hx, hy] = cp(tx + 1, ty + 1); ell(hx, hy + 15 * s, 13 * s, 4 * s, "rgba(0,0,0,0.13)"); }   // a soft shadow on the grass
     if (k !== YARN && k !== 1 && k !== 2) {   // lean into each throw, like BTD's monkeys snapping round to fire
       cx += Math.cos(aim) * 2.5 * s * Math.sin(sw * Math.PI); cy += Math.sin(aim) * 2.5 * s * Math.sin(sw * Math.PI);
     }
@@ -690,6 +723,47 @@ function dart(x, y, dx, dy, s) {
   poly([[x, y], [x - dx * 4 * s + nx * 1.3 * s, y - dy * 4 * s + ny * 1.3 * s], [x - dx * 4 * s - nx * 1.3 * s, y - dy * 4 * s - ny * 1.3 * s]], "#B4B2A9");
   for (const sd of [-1, 1]) poly([[bx + dx * 5 * s, by + dy * 5 * s], [bx + nx * 3.2 * s * sd - dx * 0.5 * s, by + ny * 3.2 * s * sd - dy * 0.5 * s], [bx + dx * 0.5 * s, by + dy * 0.5 * s]], "#F2A623");
   line(bx, by, bx + dx * 5 * s, by + dy * 5 * s, "#B86E0A", 1 * s);
+}
+
+// ---- sounds, made in code (no sound files): a balloon pop, a little "mew"
+// for each cat in the shop (higher or lower per cat), and a crunch for the cookie
+let audio = null, sfx = null, lastPop = 0, hoveredShop = -1;
+const SHOP_PITCH = [1.0, 0.9, 1.15, 0.8, 1.05, 1.0, 1.25, 0.95];
+function startAudio() {
+  if (audio) { if (audio.state === "suspended") audio.resume(); return; }
+  try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  const R = audio.sampleRate, make = (secs, f) => { const b = audio.createBuffer(1, Math.floor(R * secs), R), d = b.getChannelData(0); f(d, R); return b; };
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
+  sfx = {
+    pop: make(0.11, (d, R) => { let ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; ph += 2 * Math.PI * (900 + (180 - 900) * Math.min(1, t / 0.06)) / R; d[i] = rnd() * Math.exp(-t / 0.010) * 0.9 + Math.sin(ph) * Math.exp(-t / 0.028) * 0.55; } }),
+    mew: make(0.34, (d, R) => {
+      let ph = 0; const dur = 0.34;
+      for (let i = 0; i < d.length; i++) {
+        const t = i / R, u = t / dur; let f = u < 0.35 ? 480 + 260 * u / 0.35 : 740 - 320 * (u - 0.35) / 0.65;
+        f *= 1 + 0.03 * Math.sin(2 * Math.PI * 6 * t); ph += 2 * Math.PI * f / R;
+        const br = 0.4 + 0.6 * Math.sin(Math.PI * u), v = Math.sin(ph) + 0.6 * br * Math.sin(2 * ph) + 0.45 * br * Math.sin(3 * ph) + 0.25 * br * Math.sin(4 * ph);
+        d[i] = v * Math.min(1, t / 0.02) * Math.min(1, (dur - t) / 0.08) * 0.28;
+      }
+    }),
+    crunch: make(0.16, (d, R) => { for (let i = 0; i < d.length; i++) { const t = i / R; d[i] = rnd() * Math.exp(-(t % 0.05) / 0.008) * 0.6; } }),
+  };
+}
+function playSfx(buf, rate, gain) {
+  if (!soundOn || !audio || !sfx || audio.state !== "running") return;
+  const src = audio.createBufferSource(), g = audio.createGain();
+  src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain;
+  src.connect(g).connect(audio.destination); src.start();
+}
+function playPop(tier) {
+  // at high speed lots of bloons pop at once: one pop sound every 35 ms is plenty
+  const now = performance.now(); if (now - lastPop < 35) return; lastPop = now;
+  playSfx(sfx && sfx.pop, 0.9 + Math.random() * 0.3 - tier * 0.03, 0.5);   // tougher bloons pop a little deeper
+}
+function hoverShop(p) {
+  let k = -1;
+  if (!inMenu && !showSettings) for (const h of hits) if (h[1] === "shop" && inRect(h[0], p)) { k = h[2]; break; }
+  if (k !== hoveredShop && k >= 0) { if (k === SNIPER) playSfx(sfx && sfx.crunch, 1, 0.6); else playSfx(sfx && sfx.mew, SHOP_PITCH[k], 0.7); }
+  hoveredShop = k;
 }
 
 function drawEffects(under = false) {

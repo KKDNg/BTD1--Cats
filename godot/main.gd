@@ -95,6 +95,109 @@ func _ready() -> void:
 	font = ThemeDB.fallback_font
 	_layout()
 	_check_save()
+	_make_sounds()
+
+
+# ================================================================== sounds
+# Made in code (no sound files): a balloon pop, a little "mew" for each cat
+# in the shop (higher or lower per cat), and a crunch for the cookie.
+
+const RATE := 22050
+const SHOP_PITCH := [1.0, 0.9, 1.15, 0.8, 1.05, 1.0, 1.25, 0.95]
+var sfx_pop: AudioStreamWAV
+var sfx_mew: AudioStreamWAV
+var sfx_crunch: AudioStreamWAV
+var voices: Array[AudioStreamPlayer] = []
+var next_voice := 0
+var last_pop_ms := 0
+var hovered_shop := -1
+
+
+func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w
+
+
+func _make_sounds() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	# pop: a sharp burst of noise and a quick falling "thwop"
+	var pop := PackedFloat32Array()
+	var ph := 0.0
+	for i in int(RATE * 0.11):
+		var t := float(i) / RATE
+		ph += TAU * lerpf(900.0, 180.0, minf(1.0, t / 0.06)) / RATE
+		pop.append(rng.randf_range(-1, 1) * exp(-t / 0.010) * 0.9 + sin(ph) * exp(-t / 0.028) * 0.55)
+	sfx_pop = _wav(pop)
+	# mew: a short rising-then-falling voice with a little vibrato
+	var mew := PackedFloat32Array()
+	ph = 0.0
+	var dur := 0.34
+	for i in int(RATE * dur):
+		var t := float(i) / RATE
+		var u := t / dur
+		var f := (480.0 + 260.0 * u / 0.35) if u < 0.35 else (740.0 - 320.0 * (u - 0.35) / 0.65)
+		f *= 1.0 + 0.03 * sin(TAU * 6.0 * t)
+		ph += TAU * f / RATE
+		var bright := 0.4 + 0.6 * sin(PI * u)
+		var v := sin(ph) + 0.6 * bright * sin(2 * ph) + 0.45 * bright * sin(3 * ph) + 0.25 * bright * sin(4 * ph)
+		var env := minf(1.0, t / 0.02) * minf(1.0, (dur - t) / 0.08)
+		mew.append(v * env * 0.28)
+	sfx_mew = _wav(mew)
+	# crunch: three quick crackly bites, for the cookie
+	var crunch := PackedFloat32Array()
+	for i in int(RATE * 0.16):
+		var t := float(i) / RATE
+		var bite := fmod(t, 0.05)
+		crunch.append(rng.randf_range(-1, 1) * exp(-bite / 0.008) * 0.6)
+	sfx_crunch = _wav(crunch)
+	for i in 8:
+		var pl := AudioStreamPlayer.new()
+		add_child(pl)
+		voices.append(pl)
+
+
+func _play(stream: AudioStream, pitch: float, db: float) -> void:
+	if not sound_on or voices.is_empty():
+		return
+	var pl := voices[next_voice]
+	next_voice = (next_voice + 1) % voices.size()
+	pl.stream = stream
+	pl.pitch_scale = pitch
+	pl.volume_db = db
+	pl.play()
+
+
+func _play_pop(tier: int) -> void:
+	# at high speed lots of bloons pop at once: one pop sound every 35 ms is plenty
+	var now := Time.get_ticks_msec()
+	if now - last_pop_ms < 35:
+		return
+	last_pop_ms = now
+	# tougher bloons pop a little deeper
+	_play(sfx_pop, randf_range(0.9, 1.2) - tier * 0.03, -6.0)
+
+
+func _hover_shop(p: Vector2) -> void:
+	var k := -1
+	if not in_menu and not show_settings:
+		for h in hits:
+			if h[1] == "shop" and h[0].has_point(p):
+				k = h[2]
+				break
+	if k != hovered_shop and k >= 0:
+		if k == SNIPER:
+			_play(sfx_crunch, 1.0, -4.0)
+		else:
+			_play(sfx_mew, SHOP_PITCH[k], -3.0)
+	hovered_shop = k
 
 
 # ================================================================== saving
@@ -188,6 +291,7 @@ func _handle_events() -> void:
 					_fx("crumbs", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.35, Color("#C78535"))
 				else:
 					_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, randf() * TAU, 0.35, TIER_COLORS[tier])
+				_play_pop(tier)
 			"roar":
 				_fx("roar", Vector2(e["x"], e["y"]) * CELL_PX, 3.0 * CELL_PX, 0.8, Color("#E24B4A"))
 			"stomp":
@@ -240,6 +344,7 @@ func _tick_animations(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		pointer = event.position
+		_hover_shop(event.position)
 		hover_cell = _cell_at(event.position)
 		if dragging and not _on_shop(event.position, drag_from_shop):
 			drag_left_button = true
@@ -532,26 +637,69 @@ func _box(r: Rect2, fill: Color, border := Color(0, 0, 0, 0), bw := 1.0) -> void
 		draw_rect(r, border, false, bw)
 
 
+var decor: Array = []   # [cell, kind] grass decorations, worked out once
+
+
 func _draw_map() -> void:
 	var r := Rect2(map_origin, map_px * map_scale)
-	draw_rect(r, Color("#B8D98C"))
+	var w: int = game.map_width()
+	var h: int = game.map_height()
+	var cell := CELL_PX * map_scale
+	# grass in two soft shades, like a mown lawn
+	draw_rect(r, Color("#B3D886"))
+	for y in h:
+		for x in w:
+			if (x + y) % 2 == 0:
+				draw_rect(Rect2(cp(Vector2(x, y)), Vector2(cell, cell)), Color("#ABD27D"))
 	var route: PackedVector2Array = game.route()
+	if decor.is_empty():
+		_make_decor(route, w, h)
+	for d in decor:
+		var c := cp(Vector2(d[0]) + Vector2(0.5, 0.5))
+		if d[1] == 0:   # a tuft of grass
+			for k in 3:
+				var a := -PI / 2 + (k - 1) * 0.45
+				draw_line(c + Vector2(0, 4) * map_scale, c + Vector2(4 * cos(a), 4 + 7 * sin(a)) * map_scale, Color("#7FAF52"), 1.4 * map_scale)
+		elif d[1] == 1:   # a little white flower
+			for k in 5:
+				var a := TAU * k / 5.0
+				draw_circle(c + Vector2(cos(a), sin(a)) * 2.4 * map_scale, 1.7 * map_scale, Color("#FFFFFF"))
+			draw_circle(c, 1.4 * map_scale, Color("#F5C342"))
+		else:   # a pebble
+			_ellipse(c + Vector2(1, 2) * map_scale, Vector2(3.2, 2.2) * map_scale, Color("#9DB98A"), Color("#7E9C6C"), 1.0)
+	# the track: a sandy path with a darker rim
 	var pts := PackedVector2Array()
 	pts.append(cp(route[0] - Vector2(0.5, 0)))
 	for v in route:
 		pts.append(cp(v))
 	pts.append(cp(route[route.size() - 1] - Vector2(0, 0.5)))
-	draw_polyline(pts, Color("#9E9C94"), 24 * map_scale)
-	draw_polyline(pts, Color("#C9C6BC"), 18 * map_scale)
-	# light grid while playing; strong grid while placing
-	var strong := placing >= 0
-	var gc := Color(0.09, 0.2, 0.02, 0.45) if strong else Color(1, 1, 1, 0.28)
-	var w: int = game.map_width()
-	var h: int = game.map_height()
-	for x in w + 1:
-		draw_line(cp(Vector2(x, 0)), cp(Vector2(x, h)), gc, 1.4 if strong else 1.0)
-	for y in h + 1:
-		draw_line(cp(Vector2(0, y)), cp(Vector2(w, y)), gc, 1.4 if strong else 1.0)
+	draw_polyline(pts, Color("#B79363"), 24 * map_scale)
+	draw_polyline(pts, Color("#E6CF9C"), 19 * map_scale)
+	draw_polyline(pts, Color("#EAD6A8"), 9 * map_scale)
+	# grid only while placing a cat
+	if placing >= 0:
+		var gc := Color(0.09, 0.2, 0.02, 0.4)
+		for x in w + 1:
+			draw_line(cp(Vector2(x, 0)), cp(Vector2(x, h)), gc, 1.2)
+		for y in h + 1:
+			draw_line(cp(Vector2(0, y)), cp(Vector2(w, y)), gc, 1.2)
+
+
+func _make_decor(route: PackedVector2Array, w: int, h: int) -> void:
+	# scatter tufts, flowers and pebbles on about 1 grass cell in 7, away from the track
+	for y in h:
+		for x in w:
+			var c := Vector2(x + 0.5, y + 0.5)
+			var near := false
+			for i in route.size() - 1:
+				if Geometry2D.get_closest_point_to_segment(c, route[i], route[i + 1]).distance_to(c) < 1.0:
+					near = true
+					break
+			if near:
+				continue
+			var hsh := (x * 73856093) ^ (y * 19349663)
+			if posmod(hsh, 7) == 0:
+				decor.append([Vector2i(x, y), posmod(hsh / 7, 5) % 3 if posmod(hsh / 7, 5) < 3 else 0])
 
 
 func _draw_woodpecker(c: Vector2, s: float, aim: float, sw: float) -> void:
@@ -819,6 +967,8 @@ func _draw_cats() -> void:
 			draw_circle(centre, cats[i + 7] * CELL_PX * map_scale, Color(FUR[k], 0.12))
 		if id == selected:
 			draw_rect(Rect2(cp(tile), Vector2(2, 2) * CELL_PX * map_scale), Color.WHITE, false, 2.0)
+		# a soft shadow on the grass
+		_ellipse(home + Vector2(0, 15) * s, Vector2(13, 4) * s, Color(0, 0, 0, 0.13))
 		# lean into each throw, like BTD's monkeys snapping round to fire
 		var lunge: float = swing.get(id, 0.0)
 		if k != YARN and k != 1 and k != 2:
@@ -871,6 +1021,7 @@ func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false,
 		_draw_fish(c, r * 2.4, heading, hp, show_hits)
 		return
 	var col: Color = TIER_COLORS[tier]
+	_ellipse(c + Vector2(r * 0.2, r * 1.55), Vector2(r * 0.6, r * 0.2), Color(0, 0, 0, 0.12))
 	var line := Color("#378ADD") if frozen else Color("#444441")
 	if tier == CERAMIC_TIER:
 		line = Color("#378ADD") if frozen else Color("#7A3E14")
