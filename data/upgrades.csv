@@ -19,11 +19,11 @@ Tack,2,1,Big Floof,500,range,multiply,1.4,+40% range
 Tack,2,2,Extra Jumpy,500,attack_interval,multiply,0.74,Shoots 35% faster
 Tack,2,3,Scaredy Cat,1000,special,-,-,Fires 3x as fast when a bloon gets close
 Ice,1,1,Frostbite,500,freeze_damage,set,1,Each sneeze pops 1 layer
-Ice,1,2,Ice Storm,500,freeze_damage,set,2,Each sneeze pops 2 layers
-Ice,1,3,Shatter,1000,special,-,-,Popping a frozen bloon pops ones nearby
+Ice,1,2,Ice Storm,1000,freeze_damage,set,2,Each sneeze pops 2 layers
+Ice,1,3,Shatter,2500,special,-,-,Popping a frozen bloon pops ones nearby
 Ice,2,1,Big Sneeze,500,range,multiply,1.4,+40% range
-Ice,2,2,Runny Nose,500,attack_interval,multiply,0.74,Sneezes 35% more often
-Ice,2,3,Permafrost,1000,special,-,-,Half speed for 3 s after thawing
+Ice,2,2,Runny Nose,1000,attack_interval,multiply,0.74,Sneezes 35% more often
+Ice,2,3,Permafrost,2500,special,-,-,Half speed for 3 s after thawing
 Bomb,1,1,Bigger Bombs,500,blast_radius,multiply,1.5,+50% blast size
 Bomb,1,2,Heavy Bombs,500,damage,set,2,Each blast pops 2 layers
 Bomb,1,3,Fireworks,1000,special,-,-,Each blast sprays 8 sparks
@@ -33,9 +33,9 @@ Bomb,2,3,Rocket Paws,1000,special,-,-,Bombs fly like rockets and land at once
 Super,1,1,Heavy Stars,2500,pierce,set,2,Stars pop 2 bloons
 Super,1,2,Laser Eyes,2500,pierce,set,3,Lasers pop 3 bloons
 Super,1,3,Super Goose,5000,damage,set,2,2 layers per hit; HONK pushes bloons back
-Super,2,1,Super Range,2500,range,multiply,1.25,+25% range
-Super,2,2,Super Speed,2500,attack_interval,multiply,0.77,Throws 30% faster
-Super,2,3,Super Woodpecker,5000,special,-,-,Becomes a woodpecker: 40 pecks a second
+Super,2,1,Super Range,1000,range,multiply,1.25,+25% range
+Super,2,2,Super Speed,1000,attack_interval,multiply,0.77,Throws 30% faster
+Super,2,3,Super Woodpecker,2500,special,-,-,Becomes a woodpecker: 40 pecks a second
 Sniper,1,1,Choc-Chip Rounds,500,damage,set,4,4 layers per shot; pops frozen bloons
 Sniper,1,2,Double Choc,500,damage,set,7,7 layers per shot
 Sniper,1,3,One Tough Cookie,1000,damage,set,18,18 layers per shot
