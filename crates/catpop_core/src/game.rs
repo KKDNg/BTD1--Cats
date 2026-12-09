@@ -677,10 +677,16 @@ impl Game {
                 c.stun = (c.stun - DT).max(0.0);
                 continue; // licking off ketchup
             }
-            c.cat.cooldown = (c.cat.cooldown - DT).max(0.0);
-            let Some(&(tid, (tx, ty), _, _)) = targets.first() else { continue };
+            // The cooldown keeps the leftover fraction of a frame, so attack
+            // rates that aren't a whole number of 60 Hz steps still come out
+            // right on average (Super Speed used to round back to 20 a second).
+            c.cat.cooldown -= DT;
+            let Some(&(tid, (tx, ty), _, _)) = targets.first() else {
+                c.cat.cooldown = c.cat.cooldown.max(0.0);
+                continue;
+            };
             c.aim = (ty - centre.1).atan2(tx - centre.0);
-            if c.cat.cooldown > 0.0 {
+            if c.cat.cooldown > 1e-5 {
                 continue;
             }
             let mut interval = eff.attack_interval_s;
@@ -695,7 +701,7 @@ impl Game {
             {
                 interval /= 3.0;
             }
-            c.cat.cooldown = interval;
+            c.cat.cooldown = (c.cat.cooldown + interval).max(0.0);
             c.shots += 1;
             let shots = c.shots;
             let cat_id = c.id;
