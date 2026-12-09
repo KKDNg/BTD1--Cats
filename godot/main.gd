@@ -272,19 +272,38 @@ func _snd_purr() -> AudioStreamWAV:
 
 
 func _snd_whip() -> AudioStreamWAV:
-	# a whoosh that snaps into a sharp crack
-	var d := _buf(0.24)
-	var y := 0.0
-	var ph := 0.0
-	for i in d.size():
+	# the classic crack: a swish that climbs in pitch, a sharp snap with a
+	# bright "tssh", and a slap of echo after it
+	var dry := _buf(0.42)
+	var a1 := 0.0
+	var a2 := 0.0
+	var h := 0.0
+	for i in dry.size():
 		var t := float(i) / RATE
-		if t < 0.14:
-			y += _lp(300 + 20000 * t * t) * (_rnd() - y)
-			d[i] = y * pow(t / 0.14, 2) * 1.5
+		var x := _rnd()
+		if t < 0.18:
+			# swish: a band of noise sweeping up from low to high
+			var fc := 400.0 * pow(10.0, t / 0.18)
+			a1 += _lp(fc * 1.5) * (x - a1)
+			a2 += _lp(fc * 0.6) * (x - a2)
+			dry[i] = (a1 - a2) * pow(t / 0.18, 1.5) * 1.1
 		else:
-			var u := t - 0.14
-			ph += TAU * 1800 / RATE
-			d[i] = _rnd() * exp(-u / 0.004) * 1.4 + sin(ph) * exp(-u / 0.01) * 0.4
+			# crack: a near-instant snap, then a bright hiss dying away
+			var u := t - 0.18
+			h += _lp(2500) * (x - h)
+			dry[i] = exp(-u / 0.0008) * (1.5 if i % 2 == 1 else -1.5) + (x - h) * (exp(-u / 0.004) * 2.5 + exp(-u / 0.03) * 0.6)
+	# slapback echo, like the crack bouncing off a wall
+	var d := _buf(0.42)
+	var e1 := int(0.06 * RATE)
+	var e2 := int(0.13 * RATE)
+	for i in d.size():
+		d[i] = dry[i] + (dry[i - e1] * 0.3 if i >= e1 else 0.0) + (dry[i - e2] * 0.12 if i >= e2 else 0.0)
+	# squash it so the crack sounds loud and punchy
+	var m := 0.0
+	for v in d:
+		m = maxf(m, absf(v))
+	for i in d.size():
+		d[i] = tanh(d[i] * 0.8 / m * 3.0)
 	return _norm(d)
 
 

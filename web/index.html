@@ -767,11 +767,27 @@ function makeShopSounds(R, make) {
     y += lpA(320) * (rnd() - y); const am = Math.pow(0.5 + 0.5 * Math.sin(TAU * 24 * t), 2);
     const env = Math.min(1, t / 0.06) * Math.min(1, (0.6 - t) / 0.18);
     d[i] = (y * 4 + Math.sin(TAU * 52 * t) * 0.25) * am * env; } norm(d); });
-  // 7 Whip: a whoosh that snaps into a sharp crack
-  S[7] = make(0.24, d => { let y = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
-    if (t < 0.14) { y += lpA(300 + 20000 * t * t) * (rnd() - y); v = y * Math.pow(t / 0.14, 2) * 1.5; }
-    else { const u = t - 0.14; ph += TAU * 1800 / R; v = rnd() * Math.exp(-u / 0.004) * 1.4 + Math.sin(ph) * Math.exp(-u / 0.01) * 0.4; }
-    d[i] = v; } norm(d); });
+  // 7 Whip: the classic crack: a swish that climbs in pitch, a sharp snap
+  // with a bright "tssh", and a slap of echo after it
+  S[7] = make(0.42, d => {
+    const dry = new Float32Array(d.length); let a1 = 0, a2 = 0, h = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / R, x = rnd(); let v = 0;
+      if (t < 0.18) {   // swish: a band of noise sweeping up from low to high
+        const fc = 400 * Math.pow(10, t / 0.18); a1 += lpA(fc * 1.5) * (x - a1); a2 += lpA(fc * 0.6) * (x - a2);
+        v = (a1 - a2) * Math.pow(t / 0.18, 1.5) * 1.1;
+      } else {   // crack: a near-instant snap, then a bright hiss dying away
+        const u = t - 0.18; h += lpA(2500) * (x - h);
+        v = Math.exp(-u / 0.0008) * (i % 2 ? 1.5 : -1.5) + (x - h) * (Math.exp(-u / 0.004) * 2.5 + Math.exp(-u / 0.03) * 0.6);
+      }
+      dry[i] = v;
+    }
+    // slapback echo, like the crack bouncing off a wall
+    const e1 = Math.floor(0.06 * R), e2 = Math.floor(0.13 * R);
+    for (let i = 0; i < d.length; i++) d[i] = dry[i] + (i >= e1 ? dry[i - e1] * 0.3 : 0) + (i >= e2 ? dry[i - e2] * 0.12 : 0);
+    norm(d);
+    for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 3);   // squash it so the crack sounds loud and punchy
+    norm(d);
+  });
   return S;
 }
 
