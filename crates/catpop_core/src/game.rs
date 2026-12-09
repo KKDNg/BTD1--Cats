@@ -18,6 +18,11 @@ const DART_SPEED: f32 = 24.0;
 const STAR_SPEED: f32 = 32.0;
 const FUR_SPEED: f32 = 15.0;
 const BOMB_FLIGHT_S: f32 = 0.55;
+/// Bomb Toss throws harder, so the bomb lands before a far-off bloon has
+/// moved on.
+const BOMB_TOSS_FLIGHT_S: f32 = 0.3;
+/// Rocket Paws' blasts are this much wider.
+const ROCKET_BLAST: f32 = 1.4;
 /// Rocket Paws: bombs fly this fast instead.
 const ROCKET_FLIGHT_S: f32 = 0.12;
 const LASER_SPEED: f32 = 48.0;
@@ -174,6 +179,8 @@ pub struct Projectile {
     damage: u32,
     /// Thrown by a cat boosted by Fur-ocious: can hit frozen bloons.
     fur: bool,
+    /// Bomb: seconds from throw to landing.
+    flight: f32,
 }
 
 impl Projectile {
@@ -194,13 +201,14 @@ impl Projectile {
             hit: Vec::new(),
             damage: 1,
             fur: false,
+            flight: BOMB_FLIGHT_S,
         }
     }
 
     /// Bomb arc progress 0..1 (for drawing the lob height).
     pub fn bomb_progress(&self) -> f32 {
         if self.kind == ProjectileKind::Bomb {
-            (self.t / BOMB_FLIGHT_S).min(1.0)
+            (self.t / self.flight).min(1.0)
         } else if self.kind == ProjectileKind::Rocket {
             (self.t / ROCKET_FLIGHT_S).min(1.0)
         } else if matches!(self.kind, ProjectileKind::Bullet | ProjectileKind::Peck | ProjectileKind::Whip | ProjectileKind::Zap) {
@@ -734,7 +742,12 @@ impl Game {
                         land: (tx, ty),
                         ..Projectile::new(id, ProjectileKind::Peck, cat_id, centre)
                     });
-                    self.hit_now(tid, eff.damage);
+                    // each peck keeps path 1's pierce: it also hits the next
+                    // bloons in line
+                    let hits: Vec<u32> = targets.iter().take(eff.pierce.max(1) as usize).map(|t| t.0).collect();
+                    for t in hits {
+                        self.hit_now(t, eff.damage);
+                    }
                 }
                 CatKind::Super => {
                     let k = if eff.special(Special::Lasers) { ProjectileKind::Laser } else { ProjectileKind::Star };
@@ -786,11 +799,13 @@ impl Game {
                 CatKind::Bomb => {
                     let k = if eff.special(Special::RocketPaws) { ProjectileKind::Rocket } else { ProjectileKind::Bomb };
                     let id = self.id();
+                    let flight = if eff.bought.p2 >= 1 { BOMB_TOSS_FLIGHT_S } else { BOMB_FLIGHT_S };
                     self.projectiles.push(Projectile {
                         land: (tx, ty),
                         pierce_left: u32::MAX,
                         damage: eff.damage,
                         fur: eff.fur,
+                        flight,
                         ..Projectile::new(id, k, cat_id, centre)
                     });
                 }
@@ -1070,7 +1085,7 @@ impl Game {
                 }
                 ProjectileKind::Bomb | ProjectileKind::Rocket => {
                     p.t += DT;
-                    let flight = if p.kind == ProjectileKind::Rocket { ROCKET_FLIGHT_S } else { BOMB_FLIGHT_S };
+                    let flight = if p.kind == ProjectileKind::Rocket { ROCKET_FLIGHT_S } else { p.flight };
                     let f = (p.t / flight).min(1.0);
                     p.x = p.start.0 + (p.land.0 - p.start.0) * f;
                     p.y = p.start.1 + (p.land.1 - p.start.1) * f;
@@ -1095,7 +1110,7 @@ impl Game {
 
         for (x, y, _, layers, _, from) in blasts {
             let Some(eff) = self.cat_stats(from) else { continue };
-            let r = eff.blast_radius.unwrap_or(1.5);
+            let r = eff.blast_radius.unwrap_or(1.5) * if eff.special(Special::RocketPaws) { ROCKET_BLAST } else { 1.0 };
             self.events.push(Event::Blast { x, y, radius: r });
             pops.extend(
                 positions

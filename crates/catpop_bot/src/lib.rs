@@ -11,7 +11,9 @@
 //! When the map is full it sells its weakest cat to make room for a Super
 //! Cat, as a real player would.
 //! The bot never buys Ice Cats, because frozen bloons can only be popped by
-//! bombs and a simple player would freeze its own darts out of work.
+//! bombs and a simple player would freeze its own darts out of work, or
+//! Yarn Ball Cats (support only). It doesn't save for anything more than
+//! twice the money it has, and never saves with no cats out.
 
 use catpop_core::upgrade::{self, effective, Effective};
 use catpop_core::{Bought, CatKind, Game, GridPos, Phase, DT};
@@ -34,7 +36,7 @@ fn boss_weight() -> f32 {
     *V.get_or_init(|| env_or("BOT_BOSS", BOSS_WEIGHT))
 }
 
-const KINDS: [CatKind; 5] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
+const KINDS: [CatKind; 6] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper, CatKind::Whip];
 
 /// How the bot did in one round.
 #[derive(Debug, Clone)]
@@ -190,8 +192,12 @@ impl Bot {
         }
         // Save up for the best thing only if it's much better than anything
         // affordable right now.
+        // Never save with no cats out (there'd be no pops to earn from), and
+        // don't save for something more than twice what we have: a real
+        // player buys what helps now.
+        let within_reach = |b: &(f32, u32, Action)| !g.cats.is_empty() && b.1 <= money.saturating_mul(2);
         match (best, best_now) {
-            (Some(b), Some(n)) if n.0 * save_for() >= b.0 => Some((n.1, n.2)),
+            (Some(b), Some(n)) if n.0 * save_for() >= b.0 || !within_reach(&b) => Some((n.1, n.2)),
             (b, _) => b.map(|(_, cost, a)| (cost, a)),
         }
     }
