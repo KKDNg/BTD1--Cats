@@ -46,7 +46,7 @@ let placing = -1, selected = 0, showSettings = false;
 const SPEEDS = [1, 2, 4, 8, 16];
 const TARGET_NAMES = ["First", "Last", "Close", "Strong"];
 let speed = 1;   // sticks between rounds; back to 1x for a new or resumed game
-let inMenu = true, saveRound = 0, lastSaved = "";   // title screen; round the saved game resumes at
+let inMenu = true, saveRound = 0, lastSaved = "", menuT = 0, showHowto = false;   // title screen; round the saved game resumes at
 let soundOn = true, musicOn = true;
 let banner = "", bannerT = 0;
 let mouse = {x: -1, y: -1}, dragging = false, dragFrom = -1, dragLeft = false;
@@ -103,10 +103,11 @@ async function boot() {
   cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; press(p); });
   cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
   cv.addEventListener("pointercancel", cancelPlace);
-  addEventListener("keydown", e => { if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; } });
+  addEventListener("keydown", e => { if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; showHowto = false; } });
   let last = performance.now(), acc = 0;
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (inMenu) menuT += dt;
     if (!showSettings && !inMenu) {
       acc += dt * speed;
       const step = G.step_seconds(), n = Math.floor(acc / step);
@@ -247,6 +248,8 @@ function act(a, arg) {
       else if (G.phase() === 1) speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; break;
     case "settings": showSettings = true; cancelPlace(); break;
     case "close_settings": showSettings = false; break;
+    case "howto": showHowto = true; break;
+    case "close_howto": showHowto = false; break;
     case "sound": soundOn = !soundOn; break;
     case "music": musicOn = !musicOn; break;
     case "restart": G.reset(); resetUi(); speed = 1; break;
@@ -542,8 +545,9 @@ function draw() {
   ctx.fillStyle = "#7FA65A"; ctx.fillRect(0, 0, W, H);
   hits = [];
   const route = floats(G.route()), cats = floats(G.cats());
+  if (inMenu) { ctx.fillStyle = "#ABD27D"; ctx.fillRect(0, 0, W, H); }   // grass right to the edges
   drawMap(route);
-  if (inMenu) { drawMenu(); return; }
+  if (inMenu) { drawMenu(route); if (showSettings) drawSettings(); else if (showHowto) drawHowto(); return; }
   drawCats(cats);
   const b = floats(G.bloons());
   // x, y, tier, flags (1 frozen, 2 regrow), hp, heading
@@ -1114,7 +1118,8 @@ function drawCard(cats) {
 function drawSettings() {
   hits = [];
   ctx.fillStyle = "rgba(44,44,42,0.55)"; ctx.fillRect(0, 0, W, H);
-  const r = [W / 2 - 150, H / 2 - 110, 300, 220]; box(...r, "#fff", "#5F5E5A", 2, 16);
+  const ht = inMenu ? 170 : 220;   // no Restart / Quit buttons on the main menu
+  const r = [W / 2 - 150, H / 2 - ht / 2, 300, ht]; box(...r, "#fff", "#5F5E5A", 2, 16);
   hits.push([[0, 0, W, H], "noop"]);
   txt("Settings", r[0] + 16, r[1] + 34, 22, INK, "left", 700);
   const close = [r[0] + 244, r[1] + 10, 40, 40]; box(...close, "#fff", "#D3D1C7", 1, 10);
@@ -1126,28 +1131,75 @@ function drawSettings() {
     box(r[0] + 236, y + 8, 48, 28, on ? GREEN : "#B4B2A9", null, 1, 14); ell(r[0] + 236 + (on ? 34 : 14), y + 22, 12, 12, "#fff");
     hits.unshift([[r[0], y, 300, 44], a]); y += 48;
   }
+  if (inMenu) return;
   const rb = [r[0] + 16, y + 10, 128, 44]; box(...rb, PAPER, "#B4B2A9", 1, 10); txt("Restart game", rb[0] + 64, rb[1] + 28, 15, INK, "center"); hits.unshift([rb, "restart"]);
   const qb = [r[0] + 156, y + 10, 128, 44]; box(...qb, "#FCEBEB", "#E24B4A", 1, 10); txt("Quit to menu", qb[0] + 64, qb[1] + 28, 15, "#791F1F", "center"); hits.unshift([qb, "quit"]);
 }
 
-function drawMenu() {
+// the main menu: bloons drift along the track behind a card with the title and buttons
+function drawMenu(route) {
   hits = [];
-  ctx.fillStyle = "rgba(245,242,232,0.78)"; ctx.fillRect(0, 0, W, H);
+  // a steady parade of bloons along the track, every colour in turn
+  const lens = []; let total = 0;
+  for (let i = 0; i + 3 < route.length; i += 2) { const l = Math.hypot(route[i+2] - route[i], route[i+3] - route[i+1]); lens.push(l); total += l; }
+  for (let k = 0; k < 16; k++) {
+    let d = (menuT * 2.5 + k * total / 16) % total, i = 0;
+    while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; }
+    const f = Math.max(0, Math.min(1, d / lens[i])), [x, y] = cp(route[2*i] + (route[2*i+2] - route[2*i]) * f, route[2*i+1] + (route[2*i+3] - route[2*i+1]) * f);
+    bloon(x, y, 8 * mapScale, k % 10, false, false);
+  }
+  ctx.fillStyle = "rgba(245,242,232,0.35)"; ctx.fillRect(0, 0, W, H);
   hits.push([[0, 0, W, H], "noop"]);
   const cx = W / 2;
-  txt("Bloons TD 1 Clone", cx, 92, 40, INK, "center", 700);
-  [0, 4, 6].forEach((k, i) => catFace(cx - 90 + i * 90, 140, 1.15, k, ""));
-  bloon(cx - 150, 132, 11, 0, false, false);
-  bloon(cx + 150, 132, 11, 4, false, false);
-  let y = 186;
-  const buttons = [];
-  if (saveRound > 0) buttons.push([`Continue  (Round ${String(saveRound).padStart(2, "0")})`, "continue", true]);
-  buttons.push(["New game", "new_game", saveRound === 0]);
-  for (const [label, a, main] of buttons) {
-    const r = [cx - 120, y, 240, 48];
-    box(...r, main ? GREEN : "#fff", main ? "#0F6E56" : "#B4B2A9", 2, 12);
-    txt(label, cx, y + 31, 18, main ? "#fff" : INK, "center");
-    hits.unshift([r, a]); y += 60;
+  const rows = [];
+  if (saveRound > 0) rows.push([[`Continue  (Round ${String(saveRound).padStart(2, "0")})`, "continue", true]]);
+  rows.push([["New game", "new_game", saveRound === 0]]);
+  rows.push([["How to play", "howto", false], ["Settings", "settings", false]]);
+  const ch = 160 + rows.length * 52 + 8 - 22;   // the card fits its buttons
+  box(cx - 170, 27, 340, ch, "rgba(0,0,0,0.12)", null, 1, 18);
+  box(cx - 170, 22, 340, ch, "rgba(255,255,255,0.96)", "#D3D1C7", 2, 18);
+  txt("Bloons TD 1 Clone", cx + 2, 72, 36, "rgba(0,0,0,0.12)", "center", 700);
+  txt("Bloons TD 1 Clone", cx, 70, 36, INK, "center", 700);
+  txt("Cats vs. bloons  ·  Easy  ·  50 rounds", cx, 92, 13, "#888780", "center");
+  [0, 2, 4, 6, 7].forEach((k, i) => catFace(cx - 112 + i * 56, 124 + Math.sin(menuT * 3 + i * 1.3) * 2, 0.95, k, ""));   // a row of cats, bobbing gently
+  let y = 160;
+  for (const row of rows) {
+    const bw = (260 - 10 * (row.length - 1)) / row.length;
+    row.forEach(([label, a, main], j) => {
+      const r = [cx - 130 + j * (bw + 10), y, bw, 42];
+      const hot = inRect(r, mouse) && !showSettings && !showHowto;
+      box(...r, main ? (hot ? "#178A62" : GREEN) : (hot ? "#F1EFE8" : "#fff"), main ? "#0F6E56" : "#B4B2A9", 2, 12);
+      txt(label, r[0] + bw / 2, y + 27, 16, main ? "#fff" : INK, "center", 600);
+      hits.unshift([r, a]);
+    });
+    y += 52;
+  }
+}
+
+function drawHowto() {
+  hits = [];
+  ctx.fillStyle = "rgba(44,44,42,0.55)"; ctx.fillRect(0, 0, W, H);
+  hits.push([[0, 0, W, H], "noop"]);
+  const r = [W / 2 - 260, 50, 520, 290]; box(...r, "#fff", "#5F5E5A", 2, 16);
+  txt("How to play", r[0] + 20, r[1] + 38, 22, INK, "left", 700);
+  const close = [r[0] + r[2] - 50, r[1] + 10, 40, 40]; box(...close, "#fff", "#D3D1C7", 1, 10);
+  line(close[0] + 13, close[1] + 13, close[0] + 27, close[1] + 27, "#444441", 2.2); line(close[0] + 27, close[1] + 13, close[0] + 13, close[1] + 27, "#444441", 2.2);
+  hits.unshift([close, "close_howto"]);
+  const tips = [
+    [0, "Bloons float along the track. Don't let them reach the end!"],
+    [4, "Pick a cat from the shop on the right, then tap the grass"],
+    [-1, "to place it (or drag it there)."],
+    [2, "Tap a cat to upgrade it, change who it aims at, or sell it."],
+    [6, "Put cats inside a Yarn Ball Cat's circle to boost them."],
+    [3, "Press the green button to send the next round. Press it"],
+    [-1, "again during a round to speed up, all the way to 16x."],
+    [7, "Popping bloons earns money. Survive all 50 rounds to win!"],
+  ];
+  let y = r[1] + 76;
+  for (const [k, t] of tips) {
+    if (k >= 0) catFace(r[0] + 34, y - 5, 0.55, k, ""); else y -= 10;   // the second line of a tip sits closer
+    txt(t, r[0] + 58, y, 14, INK, "left");
+    y += 30;
   }
 }
 

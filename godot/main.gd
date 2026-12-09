@@ -66,7 +66,9 @@ var drag_from_shop := -1           # shop slot the drag started on
 var pointer := Vector2(-999, -999)
 var selected := 0                  # selected cat id, or 0
 var show_settings := false
-var in_menu := true                # the title screen with Continue / New game
+var in_menu := true                # the main menu, shown before playing
+var menu_t := 0.0                  # seconds on the main menu, for its parade of bloons
+var show_howto := false            # the "How to play" panel on the main menu
 var save_round := 0                # round the saved game resumes at, or 0 = no save
 var last_saved := ""
 const SAVE_PATH := "user://save.txt"
@@ -410,6 +412,8 @@ func _layout() -> void:
 
 
 func _process(delta: float) -> void:
+	if in_menu:
+		menu_t += delta
 	if not show_settings and not in_menu:
 		acc += delta * speed
 		var step: float = game.step_seconds()
@@ -520,6 +524,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cancel_place()
 		selected = 0
 		show_settings = false
+		show_howto = false
 
 
 func _cancel_place() -> void:
@@ -654,6 +659,10 @@ func _do(action: String, arg) -> void:
 			_cancel_place()
 		"close_settings":
 			show_settings = false
+		"howto":
+			show_howto = true
+		"close_howto":
+			show_howto = false
 		"sound":
 			sound_on = not sound_on
 		"music":
@@ -712,9 +721,15 @@ func _reset_ui() -> void:
 
 func _draw() -> void:
 	hits.clear()
+	if in_menu:
+		draw_rect(Rect2(0, 0, W, H), Color("#ABD27D"))   # grass right to the edges
 	_draw_map()
 	if in_menu:
 		_draw_menu()
+		if show_settings:
+			_draw_settings()
+		elif show_howto:
+			_draw_howto()
 		return
 	_draw_cats()
 	_draw_effects(true)
@@ -732,29 +747,97 @@ func _draw() -> void:
 
 
 func _draw_menu() -> void:
+	# the main menu: bloons drift along the track behind a card with the
+	# title and buttons
 	hits.clear()
-	draw_rect(Rect2(0, 0, W, H), Color(0.96, 0.95, 0.91, 0.78))
+	_draw_menu_parade()
+	draw_rect(Rect2(0, 0, W, H), Color(0.96, 0.95, 0.91, 0.35))
 	hits.append([Rect2(0, 0, W, H), "noop", null])
 	var cx := W / 2.0
-	_text(Vector2(0, 92), "Bloons TD 1 Clone", 40, INK, HORIZONTAL_ALIGNMENT_CENTER, W)
-	# a few cats and bloons along the title
-	for i in 3:
-		_draw_cat_face(Vector2(cx - 90 + i * 90, 140), 1.15, [0, 4, 6][i], "")
-	_draw_bloon(Vector2(cx - 150, 132), 11.0, 0, false)
-	_draw_bloon(Vector2(cx + 150, 132), 11.0, 4, false)
-	var y := 186.0
-	var buttons := []
+	var rows := []
 	if save_round > 0:
-		buttons.append(["Continue  (Round %02d)" % save_round, "continue", true])
-	buttons.append(["New game", "new_game", save_round == 0])
+		rows.append([["Continue  (Round %02d)" % save_round, "continue", true]])
+	rows.append([["New game", "new_game", save_round == 0]])
+	rows.append([["How to play", "howto", false], ["Settings", "settings", false]])
 	if desktop and not OS.has_feature("web"):
-		buttons.append(["Quit", "exit", false])
-	for b in buttons:
-		var r := Rect2(Vector2(cx - 120, y), Vector2(240, 48))
-		_box(r, GREEN if b[2] else Color.WHITE, Color("#0F6E56") if b[2] else Color("#B4B2A9"), 2.0)
-		_text(r.position + Vector2(0, 31), b[0], 18, Color.WHITE if b[2] else INK, HORIZONTAL_ALIGNMENT_CENTER, 240)
-		hits.push_front([r, b[1], null])
-		y += 60
+		rows.append([["Quit", "exit", false]])
+	var card := Rect2(Vector2(cx - 170, 22), Vector2(340, 160 + rows.size() * 52 + 8 - 22))   # the card fits its buttons
+	_box(Rect2(card.position + Vector2(0, 5), card.size), Color(0, 0, 0, 0.12), Color(0, 0, 0, 0))
+	_box(card, Color(1, 1, 1, 0.96), Color("#D3D1C7"), 2.0)
+	_text(Vector2(0, 72), "Bloons TD 1 Clone", 36, Color(0, 0, 0, 0.12), HORIZONTAL_ALIGNMENT_CENTER, W + 4)
+	_text(Vector2(0, 70), "Bloons TD 1 Clone", 36, INK, HORIZONTAL_ALIGNMENT_CENTER, W)
+	_text(Vector2(0, 92), "Cats vs. bloons  ·  Easy  ·  50 rounds", 13, Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, W)
+	# a row of cats, bobbing gently
+	var faces := [0, 2, 4, 6, 7]
+	for i in faces.size():
+		var bob := sin(menu_t * 3.0 + i * 1.3) * 2.0
+		_draw_cat_face(Vector2(cx - 112 + i * 56, 124 + bob), 0.95, faces[i], "")
+	var y := 160.0
+	for row in rows:
+		var bw: float = (260.0 - 10.0 * (row.size() - 1)) / row.size()
+		for j in row.size():
+			var b: Array = row[j]
+			var r := Rect2(Vector2(cx - 130 + j * (bw + 10), y), Vector2(bw, 42))
+			var hot := r.has_point(pointer) and not show_settings and not show_howto
+			var fill := GREEN if b[2] else Color.WHITE
+			if hot:
+				fill = fill.darkened(0.08) if b[2] else Color("#F1EFE8")
+			_box(r, fill, Color("#0F6E56") if b[2] else Color("#B4B2A9"), 2.0)
+			_text(r.position + Vector2(0, 27), b[0], 16, Color.WHITE if b[2] else INK, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			hits.push_front([r, b[1], null])
+		y += 52
+
+
+func _draw_menu_parade() -> void:
+	# a steady parade of bloons drifting along the track, every colour in turn
+	var route: PackedVector2Array = game.route()
+	var lens := []
+	var total := 0.0
+	for i in route.size() - 1:
+		var l := route[i].distance_to(route[i + 1])
+		lens.append(l)
+		total += l
+	var n := 16
+	for k in n:
+		var d := fmod(menu_t * 2.5 + k * total / n, total)
+		var i := 0
+		while i < lens.size() - 1 and d > lens[i]:
+			d -= lens[i]
+			i += 1
+		var p := route[i].lerp(route[i + 1], clampf(d / lens[i], 0.0, 1.0))
+		_draw_bloon(cp(p), 8.0 * map_scale, k % 10, false)
+
+
+func _draw_howto() -> void:
+	hits.clear()
+	draw_rect(Rect2(0, 0, W, H), Color(0.17, 0.17, 0.16, 0.55))
+	hits.append([Rect2(0, 0, W, H), "noop", null])
+	var r := Rect2(Vector2(W / 2.0 - 260, 50), Vector2(520, 290))
+	_box(r, Color.WHITE, Color("#5F5E5A"), 2.0)
+	_text(r.position + Vector2(20, 38), "How to play", 22, INK)
+	var close := Rect2(r.position + Vector2(r.size.x - 50, 10), Vector2(40, 40))
+	_box(close, Color.WHITE, Color("#D3D1C7"))
+	draw_line(close.get_center() + Vector2(-7, -7), close.get_center() + Vector2(7, 7), Color("#444441"), 2.2)
+	draw_line(close.get_center() + Vector2(7, -7), close.get_center() + Vector2(-7, 7), Color("#444441"), 2.2)
+	hits.push_front([close, "close_howto", null])
+	var tips := [
+		[0, "Bloons float along the track. Don't let them reach the end!"],
+		[4, "Pick a cat from the shop on the right, then tap the grass"],
+		[-1, "to place it (or drag it there)."],
+		[2, "Tap a cat to upgrade it, change who it aims at, or sell it."],
+		[6, "Put cats inside a Yarn Ball Cat's circle to boost them."],
+		[3, "Press the green button to send the next round. Press it"],
+		[-1, "again during a round to speed up, all the way to 16x."],
+		[7, "Popping bloons earns money. Survive all 50 rounds to win!"],
+	]
+	var y := r.position.y + 76
+	for t in tips:
+		if t[0] >= 0:
+			_draw_cat_face(Vector2(r.position.x + 34, y - 5), 0.55, t[0], "")
+		else:
+			y -= 10   # the second line of a tip sits closer
+		_text(Vector2(r.position.x + 58, y), t[1], 14, INK)
+		y += 30
 
 
 func mp(v: Vector2) -> Vector2:
@@ -1857,7 +1940,8 @@ func _draw_card() -> void:
 func _draw_settings() -> void:
 	hits.clear()
 	draw_rect(Rect2(0, 0, W, H), Color(0.17, 0.17, 0.16, 0.55))
-	var r := Rect2(Vector2(W / 2.0 - 150, H / 2.0 - 110), Vector2(300, 220))
+	var ht := 170.0 if in_menu else 220.0   # no Restart / Quit buttons on the main menu
+	var r := Rect2(Vector2(W / 2.0 - 150, H / 2.0 - ht / 2.0), Vector2(300, ht))
 	_box(r, Color.WHITE, Color("#5F5E5A"), 2.0)
 	hits.append([Rect2(0, 0, W, H), "noop", null])
 	_text(r.position + Vector2(16, 34), "Settings", 22, INK)
@@ -1874,6 +1958,8 @@ func _draw_settings() -> void:
 		draw_circle(sw.position + Vector2(36 if row[1] else 12, 14), 12.0, Color.WHITE)
 		hits.push_front([Rect2(Vector2(r.position.x, y), Vector2(300, 44)), row[2], null])
 		y += 48
+	if in_menu:
+		return
 	var rb := Rect2(Vector2(r.position.x + 16, y + 10), Vector2(128, 44))
 	_box(rb, PAPER, Color("#B4B2A9"))
 	_text(rb.position + Vector2(0, 28), "Restart game", 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 128)
