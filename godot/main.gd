@@ -187,7 +187,7 @@ func _handle_events() -> void:
 				if tier == NUGGET_TIER:
 					_fx("crumbs", Vector2(e["x"], e["y"]) * CELL_PX, 0.0, 0.35, Color("#C78535"))
 				else:
-					_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, randf() * TAU, 0.3, TIER_COLORS[tier])
+					_fx("pop", Vector2(e["x"], e["y"]) * CELL_PX, randf() * TAU, 0.35, TIER_COLORS[tier])
 			"roar":
 				_fx("roar", Vector2(e["x"], e["y"]) * CELL_PX, 3.0 * CELL_PX, 0.8, Color("#E24B4A"))
 			"stomp":
@@ -767,14 +767,23 @@ func _draw_arm(shoulder: Vector2, angle: float, s: float, k: int, item: String, 
 	draw_line(shoulder, paw, fur, (5.5 if goose else 4.0) * s)
 	var dir := Vector2(cos(angle), sin(angle))
 	if item == "dart":
-		var tip := paw + dir * 8.0 * s
-		draw_line(paw - dir * 3.0 * s, tip, Color("#5F5E5A"), 1.6 * s)
-		draw_circle(paw - dir * 3.0 * s, 1.6 * s, Color("#E24B4A"))
+		_draw_dart(paw + dir * 4.0 * s, dir, s * 0.85)
 	elif item == "bomb":
 		draw_circle(paw + dir * 4.0 * s, 4.0 * s, INK)
 	elif item == "star":
 		_star(paw + dir * 4.0 * s, 3.0 * s, Color("#FAC775"))
 	draw_circle(paw, 2.8 * s, fur)
+
+
+func _draw_dart(tip: Vector2, dir: Vector2, s: float) -> void:
+	# a BTD dart: steel point, grey shaft, yellow-orange flights at the back
+	var n := dir.orthogonal()
+	var back := tip - dir * 13.0 * s
+	draw_line(back, tip - dir * 3.0 * s, Color("#5F5E5A"), 1.8 * s)
+	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 4.0 * s + n * 1.3 * s, tip - dir * 4.0 * s - n * 1.3 * s]), Color("#B4B2A9"))
+	for side in [-1.0, 1.0]:
+		draw_colored_polygon(PackedVector2Array([back + dir * 5.0 * s, back + n * 3.2 * s * side - dir * 0.5 * s, back + dir * 0.5 * s]), Color("#F2A623"))
+	draw_line(back, back + dir * 5.0 * s, Color("#B86E0A"), 1.0 * s)
 
 
 func _draw_goose(c: Vector2, s: float, aim: float) -> void:
@@ -803,12 +812,17 @@ func _draw_cats() -> void:
 		var k := int(cats[i + 1])
 		var tile := Vector2(cats[i + 2], cats[i + 3])
 		var aim: float = cats[i + 4]
-		var centre := cp(tile + Vector2(1, 1))
+		var home := cp(tile + Vector2(1, 1))
+		var centre := home
 		if id == selected and cats[i + 7] < WHOLE_MAP:
 			draw_arc(centre, cats[i + 7] * CELL_PX * map_scale, 0, TAU, 64, DARK[k], 2.0)
 			draw_circle(centre, cats[i + 7] * CELL_PX * map_scale, Color(FUR[k], 0.12))
 		if id == selected:
 			draw_rect(Rect2(cp(tile), Vector2(2, 2) * CELL_PX * map_scale), Color.WHITE, false, 2.0)
+		# lean into each throw, like BTD's monkeys snapping round to fire
+		var lunge: float = swing.get(id, 0.0)
+		if k != YARN and k != 1 and k != 2:
+			centre += Vector2(cos(aim), sin(aim)) * 2.5 * s * sin(lunge * PI)
 		var m := ""
 		if mood.has(id):
 			m = mood[id][0]
@@ -884,9 +898,20 @@ func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false,
 	if regrow:
 		_ellipse(c + Vector2(-r * 0.45, -r * 0.45), Vector2(r * 0.16, r * 0.22), Color(1, 1, 1, 0.6))
 	else:
-		_ellipse(c + Vector2(-r * 0.3, -r * 0.4), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.6))
+		# glossy rubber: a soft shade low on the right and a bright shine up top
+		if tier != RAINBOW_TIER:
+			draw_arc(c + Vector2(r * 0.05, r * 0.05), r * 0.72, 0.1, 1.9, 10, Color(0, 0, 0, 0.13), r * 0.28)
+		_ellipse(c + Vector2(-r * 0.32, -r * 0.42), Vector2(r * 0.2, r * 0.3), Color(1, 1, 1, 0.7))
+		draw_circle(c + Vector2(-r * 0.05, -r * 0.7), r * 0.08, Color(1, 1, 1, 0.6))
 	if frozen:
-		_ellipse(c, Vector2(r * 1.15, r * 1.3), Color(0.71, 0.83, 0.96, 0.45))
+		# encased in a chunk of ice, like BTD
+		var ice := PackedVector2Array([c + Vector2(-0.95, -1.15) * r, c + Vector2(0.55, -1.3) * r, c + Vector2(1.15, -0.35) * r,
+			c + Vector2(1.0, 1.05) * r, c + Vector2(-0.35, 1.3) * r, c + Vector2(-1.2, 0.45) * r])
+		draw_colored_polygon(ice, Color(0.78, 0.9, 1.0, 0.55))
+		ice.append(ice[0])
+		draw_polyline(ice, Color("#378ADD", 0.9), 1.4, true)
+		draw_line(c + Vector2(-0.6, -0.85) * r, c + Vector2(0.15, -0.95) * r, Color(1, 1, 1, 0.9), 1.6)
+		draw_line(c + Vector2(0.75, -0.2) * r, c + Vector2(0.65, 0.4) * r, Color(1, 1, 1, 0.7), 1.2)
 	if tier == CERAMIC_TIER and show_hits:
 		_hits_text(c, roundi(hp * CERAMIC_HITS), r * 1.05)
 
@@ -1002,13 +1027,15 @@ func _draw_projectiles() -> void:
 		var dir := Vector2(p[i + 3], p[i + 4])
 		match k:
 			0:
-				draw_line(pos - dir * 9 * map_scale, pos, Color("#5F5E5A"), 2.5)
-				draw_circle(pos - dir * 9 * map_scale, 2.0, Color("#E24B4A"))
+				_draw_dart(pos, dir, map_scale)
 			1:
 				_star(pos, 5.0 * map_scale, Color("#FAC775"), Time.get_ticks_msec() / 80.0)
 			2:
-				var n := Vector2(-dir.y, dir.x) * 3.0 * map_scale
-				draw_colored_polygon(PackedVector2Array([pos + dir * 6 * map_scale, pos - dir * 4 * map_scale + n, pos - dir * 4 * map_scale - n]), FUR[1])
+				# a tack: a steel point with a round head, spinning a little
+				draw_line(pos - dir * 3 * map_scale, pos + dir * 5 * map_scale, Color("#5F5E5A"), 1.6 * map_scale)
+				draw_colored_polygon(PackedVector2Array([pos + dir * 7 * map_scale, pos + dir * 4 * map_scale + dir.orthogonal() * 1.2 * map_scale, pos + dir * 4 * map_scale - dir.orthogonal() * 1.2 * map_scale]), Color("#B4B2A9"))
+				draw_circle(pos - dir * 3.5 * map_scale, 2.6 * map_scale, Color("#444441"))
+				draw_circle(pos - dir * 3.5 * map_scale, 1.6 * map_scale, Color("#9C9A92"))
 			5:
 				# Laser Eyes: a short red bolt
 				draw_line(pos - dir * 12 * map_scale, pos, Color("#E24B4A"), 3.0 * map_scale)
@@ -1051,11 +1078,12 @@ func _draw_projectiles() -> void:
 				draw_line(cp(dir), pos, Color(1.0, 0.95, 0.7, 0.9 * (1.0 - f)), 2.0)
 				draw_circle(pos, 4.0 * map_scale * (1.0 - f), Color(1.0, 0.85, 0.4, 0.8))
 			3:
-				var f: float = p[i + 5]
-				var lift := 60.0 * 4.0 * f * (1.0 - f) * map_scale
-				_ellipse(pos + Vector2(0, 4), Vector2(6, 2.5) * map_scale, Color(0, 0, 0, 0.25))
-				draw_circle(pos - Vector2(0, lift), 6.0 * map_scale, INK)
-				draw_circle(pos - Vector2(-3, lift + 7) * map_scale, 1.6 * map_scale, Color("#EF9F27"))
+				# a cannonball bomb with a fizzing fuse, flying straight like BTD's
+				draw_circle(pos, 6.0 * map_scale, INK)
+				draw_circle(pos + Vector2(-2, -2) * map_scale, 1.8 * map_scale, Color(1, 1, 1, 0.35))
+				var fuse := pos - dir * 6.5 * map_scale
+				draw_line(pos - dir * 4.5 * map_scale, fuse, Color("#8A6A3A"), 1.4 * map_scale)
+				draw_circle(fuse, (1.6 + 0.8 * sin(Time.get_ticks_msec() / 40.0)) * map_scale, Color("#FFC93C"))
 
 
 func _draw_effects(under := false) -> void:
@@ -1070,11 +1098,24 @@ func _draw_effects(under := false) -> void:
 			"pop":
 				_draw_pop(pos, t, f[2], col)
 			"frost":
-				draw_circle(pos, f[2] * map_scale * t, Color(col, 0.45 * (1.0 - t)))
-				draw_arc(pos, f[2] * map_scale * t, 0, TAU, 40, Color("#378ADD", 1.0 - t), 1.5)
+				# an icy blast rippling out: pale blue with frosty spikes
+				var rr: float = f[2] * map_scale * (0.25 + 0.75 * t)
+				draw_circle(pos, rr, Color(col, 0.4 * (1.0 - t)))
+				var ring := _burst_points(pos, rr, 0.9, 18, 0.0)
+				ring.append(ring[0])
+				draw_polyline(ring, Color(1, 1, 1, 0.9 * (1.0 - t)), 2.0)
+				draw_arc(pos, rr * 0.9, 0, TAU, 40, Color("#378ADD", 0.7 * (1.0 - t)), 1.0)
 			"blast":
-				draw_circle(pos, max(4.0, f[2] * map_scale * t), Color(col, 0.5 * (1.0 - t)))
-				draw_arc(pos, max(4.0, f[2] * map_scale * t), 0, TAU, 32, Color("#D85A30", 1.0 - t), 2.0)
+				# a BTD-style cartoon explosion: orange outside, yellow inside,
+				# bursting out fast then shrinking away
+				var rr: float = maxf(6.0, f[2] * map_scale) * (0.55 + 0.45 * minf(1.0, t * 4.0)) * (1.0 - 0.5 * maxf(0.0, t - 0.5))
+				var a := 1.0 if t < 0.6 else (1.0 - t) / 0.4
+				var outer := _burst_points(pos, rr, 0.72, 9, t * 0.8)
+				draw_colored_polygon(outer, Color("#E8601C", a))
+				draw_colored_polygon(_burst_points(pos, rr * 0.7, 0.7, 7, 1.0 - t), Color("#FFC93C", a))
+				draw_circle(pos, rr * 0.28, Color(1, 0.98, 0.85, a))
+				outer.append(outer[0])
+				draw_polyline(outer, Color("#7A2E0E", a * 0.8), 1.5)
 			"crumbs":
 				for k in 5:
 					var a: float = k * 1.3 + f[2]
@@ -1112,26 +1153,54 @@ func _draw_effects(under := false) -> void:
 
 
 func _draw_pop(pos: Vector2, t: float, turn: float, col: Color) -> void:
-	# A balloon bursting: a quick bright snap, then shreds of rubber in the
-	# bloon's colour flying out, curling and fading.
+	# The classic BTD pop: a white cartoon burst with a dark outline that
+	# flashes for a split second, and little flecks of the bloon's rubber
+	# scattering out and fading.
 	var s := map_scale
-	if t < 0.35:
-		var k := t / 0.35
-		var r := (7.0 + 5.0 * k) * s
-		var pts := PackedVector2Array()
-		for i in 16:
-			var a := turn + TAU * i / 16.0
-			pts.append(pos + Vector2(cos(a), sin(a)) * r * (1.0 if i % 2 == 0 else 0.45))
-		draw_colored_polygon(pts, Color("#FFF8D6", 1.0 - k))
+	if t < 0.3:
+		var pts := _pop_shape(pos, 12.0 * s, turn)
+		draw_colored_polygon(pts, Color.WHITE)
 		pts.append(pts[0])
-		draw_polyline(pts, Color(col, 1.0 - k), 1.2 * s)
+		draw_polyline(pts, INK, 1.0 * s, true)
 	var go := 1.0 - (1.0 - t) * (1.0 - t)
-	var fade := 1.0 if t < 0.5 else (1.0 - t) * 2.0
-	for i in 5:
-		var a := turn + TAU * i / 5.0 + sin(i * 2.3 + turn) * 0.4
-		var c := pos + Vector2(cos(a), sin(a)) * (3.0 + 12.0 * go) * s
-		var spin := a + t * 6.0 * (1.0 if i % 2 == 0 else -1.0)
-		draw_arc(c, 2.6 * s, spin, spin + 2.2, 6, Color(col, fade), 2.2 * s)
+	var fade := 1.0 if t < 0.45 else (1.0 - t) / 0.55
+	for i in 8:
+		var a := turn + TAU * i / 8.0 + sin(i * 2.3 + turn) * 0.35
+		var d := (6.0 + (10.0 + 5.0 * sin(i * 1.7)) * go) * s
+		var c := pos + Vector2(cos(a), sin(a)) * d + Vector2(0, 4.0 * t * t * s)   # a little drop as they fall
+		var spin := a * 2.0 + t * 9.0
+		var e := Vector2(cos(spin), sin(spin)) * 2.8 * s
+		var n := Vector2(-e.y, e.x) * 0.6
+		draw_colored_polygon(PackedVector2Array([c - e - n, c + e - n * 0.3, c + e * 0.6 + n]), Color(col, fade))
+
+
+func _pop_shape(c: Vector2, r: float, turn: float) -> PackedVector2Array:
+	# BTD's pop: five fat points joined by curved, pinched-in sides
+	var pts := PackedVector2Array()
+	var n := 5
+	for i in n:
+		var a0 := turn + TAU * i / n
+		var a1 := turn + TAU * (i + 1) / n
+		var r0 := r * (1.0 + 0.15 * sin(i * 2.9 + turn * 3.0))
+		var r1 := r * (1.0 + 0.15 * sin((i + 1) % n * 2.9 + turn * 3.0))
+		var p0 := c + Vector2(cos(a0), sin(a0)) * r0
+		var p1 := c + Vector2(cos(a1), sin(a1)) * r1
+		var am := (a0 + a1) / 2.0
+		var ctl := c + Vector2(cos(am), sin(am)) * r * 0.42
+		for q in 6:
+			var u := q / 6.0
+			pts.append(p0.lerp(ctl, u).lerp(ctl.lerp(p1, u), u))
+	return pts
+
+
+func _burst_points(c: Vector2, r: float, inner: float, points: int, turn: float) -> PackedVector2Array:
+	# a cartoon "pow" shape: lumpy spikes around a centre
+	var pts := PackedVector2Array()
+	for i in points * 2:
+		var a := turn + TAU * i / (points * 2.0)
+		var rr := r * (1.0 + 0.18 * sin(i * 2.9 + turn * 3.0)) if i % 2 == 0 else r * inner
+		pts.append(c + Vector2(cos(a), sin(a)) * rr)
+	return pts
 
 
 func _draw_placing() -> void:
