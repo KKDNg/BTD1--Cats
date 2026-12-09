@@ -743,13 +743,32 @@ function makeShopSounds(R, make) {
   S[1] = make(0.22, d => { const f = [2600, 3100, 2800]; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
     for (let k = 0; k < 3; k++) { const u = t - k * 0.055; if (u >= 0) v += (Math.sin(TAU * f[k] * u) + 0.5 * Math.sin(TAU * 1.51 * f[k] * u)) * Math.exp(-u / 0.035); }
     d[i] = v; } norm(d); });
-  // 2 Ice: a glassy clink with a crackle of frost
-  S[2] = make(0.45, d => { const P = [[2900, 1, 0.22], [4350, 0.6, 0.15], [6100, 0.4, 0.1], [7900, 0.25, 0.07]];
-    const cracks = []; for (let k = 0; k < 9; k++) cracks.push(0.02 + (rnd() * 0.5 + 0.5) * 0.25);
-    for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
-      for (const [f, a, dc] of P) v += a * Math.sin(TAU * f * t) * Math.exp(-t / dc);
-      for (const c of cracks) { const u = t - c; if (u >= 0 && u < 0.02) v += rnd() * Math.exp(-u / 0.003) * 0.7; }
-      d[i] = v; } norm(d); });
+  // 2 Ice: ice cubes tumbling out of a fridge dispenser: a short rattle of
+  // the chute, then hard little clacks and bounces, a couple ringing off a glass
+  S[2] = make(0.75, d => {
+    const hits = [];   // [time, loudness, [mode freqs], ring time]
+    let t0 = 0.07;
+    for (let k = 0; k < 11; k++) {
+      t0 += 0.02 + (rnd() * 0.5 + 0.5) * (0.03 + k * 0.006);
+      const amp = 0.45 + (rnd() * 0.5 + 0.5) * 0.55, base = 1700 + (rnd() * 0.5 + 0.5) * 2600;
+      const glass = k === 4 || k === 9;
+      hits.push([t0, amp, glass ? [3200, 5100, 7300] : [650 + (rnd() * 0.5 + 0.5) * 300, base, base * 1.63], glass ? 0.14 : 0.018]);
+      if (rnd() > 0.1) hits.push([t0 + 0.012 + (rnd() * 0.5 + 0.5) * 0.02, amp * 0.45, [base * 1.1, base * 1.8], 0.015]);   // a bounce
+    }
+    let y = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / R, x = rnd(); let v = 0;
+      if (t < 0.12) { y += lpA(900) * (x - y); v += y * Math.sin(Math.PI * t / 0.12) * 0.9 * (0.6 + 0.4 * Math.sin(TAU * 70 * t)); }   // the chute
+      for (const [ht, a, modes, ring] of hits) {
+        const u = t - ht; if (u < 0 || u > ring * 6) continue;
+        v += x * Math.exp(-u / 0.0015) * a * 0.9;   // the hard tick of the hit
+        const tone = ring > 0.1 ? 1 : 0.6;   // glass rings; ice mostly clacks
+        modes.forEach((f, m) => { v += Math.sin(TAU * f * u) * Math.exp(-u / (ring / (1 + m * 0.4))) * a * (m === 0 ? 0.6 : 0.4) * tone; });
+      }
+      d[i] = v;
+    }
+    norm(d);
+  });
   // 3 Bomb: a crack and a deep rumbling boom
   S[3] = make(0.7, d => { let y = 0, y2 = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
     ph += TAU * (95 - 57 * Math.min(1, t / 0.35)) / R; y += lpA(500) * (rnd() - y); y2 += lpA(150) * (rnd() - y2);

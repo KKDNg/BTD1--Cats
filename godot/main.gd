@@ -200,21 +200,39 @@ func _snd_tack() -> AudioStreamWAV:
 
 
 func _snd_ice() -> AudioStreamWAV:
-	# a glassy clink with a crackle of frost
-	var d := _buf(0.45)
-	var parts := [[2900.0, 1.0, 0.22], [4350.0, 0.6, 0.15], [6100.0, 0.4, 0.1], [7900.0, 0.25, 0.07]]
-	var cracks := []
-	for k in 9:
-		cracks.append(0.02 + (_rnd() * 0.5 + 0.5) * 0.25)
+	# ice cubes tumbling out of a fridge dispenser: a short rattle of the
+	# chute, then hard little clacks and bounces, a couple ringing off a glass
+	var hits := []   # [time, loudness, [mode freqs], ring time]
+	var t0 := 0.07
+	for k in 11:
+		t0 += 0.02 + (_rnd() * 0.5 + 0.5) * (0.03 + k * 0.006)
+		var amp := 0.45 + (_rnd() * 0.5 + 0.5) * 0.55
+		var base := 1700 + (_rnd() * 0.5 + 0.5) * 2600
+		var glass := k == 4 or k == 9
+		var modes := [3200.0, 5100.0, 7300.0] if glass else [650 + (_rnd() * 0.5 + 0.5) * 300, base, base * 1.63]
+		hits.append([t0, amp, modes, 0.14 if glass else 0.018])
+		if _rnd() > 0.1:   # a bounce
+			hits.append([t0 + 0.012 + (_rnd() * 0.5 + 0.5) * 0.02, amp * 0.45, [base * 1.1, base * 1.8], 0.015])
+	var d := _buf(0.75)
+	var y := 0.0
 	for i in d.size():
 		var t := float(i) / RATE
+		var x := _rnd()
 		var v := 0.0
-		for p in parts:
-			v += p[1] * sin(TAU * p[0] * t) * exp(-t / p[2])
-		for c in cracks:
-			var u: float = t - c
-			if u >= 0 and u < 0.02:
-				v += _rnd() * exp(-u / 0.003) * 0.7
+		if t < 0.12:   # the chute
+			y += _lp(900) * (x - y)
+			v += y * sin(PI * t / 0.12) * 0.9 * (0.6 + 0.4 * sin(TAU * 70 * t))
+		for hit in hits:
+			var u: float = t - hit[0]
+			var ring: float = hit[3]
+			if u < 0 or u > ring * 6:
+				continue
+			var a: float = hit[1]
+			v += x * exp(-u / 0.0015) * a * 0.9   # the hard tick of the hit
+			var tone := 1.0 if ring > 0.1 else 0.6   # glass rings; ice mostly clacks
+			var modes: Array = hit[2]
+			for m in modes.size():
+				v += sin(TAU * modes[m] * u) * exp(-u / (ring / (1 + m * 0.4))) * a * (0.6 if m == 0 else 0.4) * tone
 		d[i] = v
 	return _norm(d)
 
