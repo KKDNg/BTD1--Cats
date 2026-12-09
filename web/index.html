@@ -725,10 +725,56 @@ function dart(x, y, dx, dy, s) {
   line(bx, by, bx + dx * 5 * s, by + dy * 5 * s, "#B86E0A", 1 * s);
 }
 
-// ---- sounds, made in code (no sound files): a balloon pop, a little "mew"
-// for each cat in the shop (higher or lower per cat), and a crunch for the cookie
+// ---- sounds, made in code (no sound files): a balloon pop, and a sound of
+// its own for each cat in the shop when the mouse moves over it
 let audio = null, sfx = null, lastPop = 0, hoveredShop = -1;
-const SHOP_PITCH = [1.0, 0.9, 1.15, 0.8, 1.05, 1.0, 1.25, 0.95];
+// Shop hover sounds, one per cat, made in code. Each builder fills d (Float32Array) at rate R.
+function makeShopSounds(R, make) {
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
+  const TAU = Math.PI * 2, lpA = fc => 1 - Math.exp(-TAU * fc / R);
+  const norm = d => { let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); if (m > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.8 / m; };
+  const S = [];
+  // 0 Dart: a quick "fwip" through the air, then a woody thunk
+  S[0] = make(0.16, d => { let y = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
+    if (t < 0.08) { y += lpA(800 + 30000 * t) * (rnd() - y); v += y * Math.sin(Math.PI * t / 0.08) * 0.6; }
+    else { const u = t - 0.08; ph += TAU * (200 - 90 * Math.min(1, u / 0.05)) / R; v += Math.sin(ph) * Math.exp(-u / 0.03) + rnd() * Math.exp(-u / 0.003) * 0.4; }
+    d[i] = v; } norm(d); });
+  // 1 Tack: three little metal pings
+  S[1] = make(0.22, d => { const f = [2600, 3100, 2800]; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
+    for (let k = 0; k < 3; k++) { const u = t - k * 0.055; if (u >= 0) v += (Math.sin(TAU * f[k] * u) + 0.5 * Math.sin(TAU * 1.51 * f[k] * u)) * Math.exp(-u / 0.035); }
+    d[i] = v; } norm(d); });
+  // 2 Ice: a glassy clink with a crackle of frost
+  S[2] = make(0.45, d => { const P = [[2900, 1, 0.22], [4350, 0.6, 0.15], [6100, 0.4, 0.1], [7900, 0.25, 0.07]];
+    const cracks = []; for (let k = 0; k < 9; k++) cracks.push(0.02 + (rnd() * 0.5 + 0.5) * 0.25);
+    for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
+      for (const [f, a, dc] of P) v += a * Math.sin(TAU * f * t) * Math.exp(-t / dc);
+      for (const c of cracks) { const u = t - c; if (u >= 0 && u < 0.02) v += rnd() * Math.exp(-u / 0.003) * 0.7; }
+      d[i] = v; } norm(d); });
+  // 3 Bomb: a crack and a deep rumbling boom
+  S[3] = make(0.7, d => { let y = 0, y2 = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
+    ph += TAU * (95 - 57 * Math.min(1, t / 0.35)) / R; y += lpA(500) * (rnd() - y); y2 += lpA(150) * (rnd() - y2);
+    const v = Math.sin(ph) * Math.exp(-t / 0.22) + y * 3 * Math.exp(-t / 0.18) + y2 * 6 * Math.exp(-t / 0.3) + rnd() * Math.exp(-t / 0.008) * 0.6;
+    d[i] = Math.tanh(v * 1.5); } norm(d); });
+  // 4 Super: a heroic upward whoosh
+  S[4] = make(0.34, d => { let ph = 0, y = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
+    const f = 260 * Math.pow(5, Math.min(1, t / 0.3)); ph += TAU * f / R; y += lpA(1500 + 8000 * t) * (rnd() - y);
+    const env = Math.min(1, t / 0.02) * Math.min(1, (0.34 - t) / 0.1);
+    d[i] = ((Math.sin(ph) + 0.4 * Math.sin(2 * ph) + 0.2 * Math.sin(3 * ph)) * 0.7 + y * 1.2) * env; } norm(d); });
+  // 5 Sniper Cookie: three crunchy bites
+  S[5] = make(0.16, d => { for (let i = 0; i < d.length; i++) { const t = i / R; d[i] = rnd() * Math.exp(-(t % 0.05) / 0.008); } norm(d); });
+  // 6 Yarn: a soft, rumbly purr
+  S[6] = make(0.6, d => { let y = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
+    y += lpA(320) * (rnd() - y); const am = Math.pow(0.5 + 0.5 * Math.sin(TAU * 24 * t), 2);
+    const env = Math.min(1, t / 0.06) * Math.min(1, (0.6 - t) / 0.18);
+    d[i] = (y * 4 + Math.sin(TAU * 52 * t) * 0.25) * am * env; } norm(d); });
+  // 7 Whip: a whoosh that snaps into a sharp crack
+  S[7] = make(0.24, d => { let y = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
+    if (t < 0.14) { y += lpA(300 + 20000 * t * t) * (rnd() - y); v = y * Math.pow(t / 0.14, 2) * 1.5; }
+    else { const u = t - 0.14; ph += TAU * 1800 / R; v = rnd() * Math.exp(-u / 0.004) * 1.4 + Math.sin(ph) * Math.exp(-u / 0.01) * 0.4; }
+    d[i] = v; } norm(d); });
+  return S;
+}
+
 function startAudio() {
   if (audio) { if (audio.state === "suspended") audio.resume(); return; }
   try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
@@ -736,16 +782,7 @@ function startAudio() {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
   sfx = {
     pop: make(0.11, (d, R) => { let ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; ph += 2 * Math.PI * (900 + (180 - 900) * Math.min(1, t / 0.06)) / R; d[i] = rnd() * Math.exp(-t / 0.010) * 0.9 + Math.sin(ph) * Math.exp(-t / 0.028) * 0.55; } }),
-    mew: make(0.34, (d, R) => {
-      let ph = 0; const dur = 0.34;
-      for (let i = 0; i < d.length; i++) {
-        const t = i / R, u = t / dur; let f = u < 0.35 ? 480 + 260 * u / 0.35 : 740 - 320 * (u - 0.35) / 0.65;
-        f *= 1 + 0.03 * Math.sin(2 * Math.PI * 6 * t); ph += 2 * Math.PI * f / R;
-        const br = 0.4 + 0.6 * Math.sin(Math.PI * u), v = Math.sin(ph) + 0.6 * br * Math.sin(2 * ph) + 0.45 * br * Math.sin(3 * ph) + 0.25 * br * Math.sin(4 * ph);
-        d[i] = v * Math.min(1, t / 0.02) * Math.min(1, (dur - t) / 0.08) * 0.28;
-      }
-    }),
-    crunch: make(0.16, (d, R) => { for (let i = 0; i < d.length; i++) { const t = i / R; d[i] = rnd() * Math.exp(-(t % 0.05) / 0.008) * 0.6; } }),
+    shop: makeShopSounds(R, make),
   };
 }
 function playSfx(buf, rate, gain) {
@@ -762,7 +799,7 @@ function playPop(tier) {
 function hoverShop(p) {
   let k = -1;
   if (!inMenu && !showSettings) for (const h of hits) if (h[1] === "shop" && inRect(h[0], p)) { k = h[2]; break; }
-  if (k !== hoveredShop && k >= 0) { if (k === SNIPER) playSfx(sfx && sfx.crunch, 1, 0.6); else playSfx(sfx && sfx.mew, SHOP_PITCH[k], 0.7); }
+  if (k !== hoveredShop && k >= 0 && sfx) playSfx(sfx.shop[k], 1, 0.45);
   hoveredShop = k;
 }
 

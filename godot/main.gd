@@ -99,14 +99,13 @@ func _ready() -> void:
 
 
 # ================================================================== sounds
-# Made in code (no sound files): a balloon pop, a little "mew" for each cat
-# in the shop (higher or lower per cat), and a crunch for the cookie.
+# Made in code (no sound files): a balloon pop, and a sound of its own for
+# each cat in the shop when the mouse moves over it.
 
 const RATE := 22050
-const SHOP_PITCH := [1.0, 0.9, 1.15, 0.8, 1.05, 1.0, 1.25, 0.95]
 var sfx_pop: AudioStreamWAV
-var sfx_mew: AudioStreamWAV
-var sfx_crunch: AudioStreamWAV
+var sfx_shop: Array[AudioStreamWAV] = []
+var noise_seed := 11
 var voices: Array[AudioStreamPlayer] = []
 var next_voice := 0
 var last_pop_ms := 0
@@ -136,32 +135,157 @@ func _make_sounds() -> void:
 		ph += TAU * lerpf(900.0, 180.0, minf(1.0, t / 0.06)) / RATE
 		pop.append(rng.randf_range(-1, 1) * exp(-t / 0.010) * 0.9 + sin(ph) * exp(-t / 0.028) * 0.55)
 	sfx_pop = _wav(pop)
-	# mew: a short rising-then-falling voice with a little vibrato
-	var mew := PackedFloat32Array()
-	ph = 0.0
-	var dur := 0.34
-	for i in int(RATE * dur):
-		var t := float(i) / RATE
-		var u := t / dur
-		var f := (480.0 + 260.0 * u / 0.35) if u < 0.35 else (740.0 - 320.0 * (u - 0.35) / 0.65)
-		f *= 1.0 + 0.03 * sin(TAU * 6.0 * t)
-		ph += TAU * f / RATE
-		var bright := 0.4 + 0.6 * sin(PI * u)
-		var v := sin(ph) + 0.6 * bright * sin(2 * ph) + 0.45 * bright * sin(3 * ph) + 0.25 * bright * sin(4 * ph)
-		var env := minf(1.0, t / 0.02) * minf(1.0, (dur - t) / 0.08)
-		mew.append(v * env * 0.28)
-	sfx_mew = _wav(mew)
-	# crunch: three quick crackly bites, for the cookie
-	var crunch := PackedFloat32Array()
-	for i in int(RATE * 0.16):
-		var t := float(i) / RATE
-		var bite := fmod(t, 0.05)
-		crunch.append(rng.randf_range(-1, 1) * exp(-bite / 0.008) * 0.6)
-	sfx_crunch = _wav(crunch)
+	sfx_shop = [_snd_dart(), _snd_tack(), _snd_ice(), _snd_bomb(), _snd_super(), _snd_crunch(), _snd_purr(), _snd_whip()]
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
 		voices.append(pl)
+
+
+func _rnd() -> float:
+	noise_seed = (noise_seed * 16807) % 2147483647
+	return noise_seed / 1073741823.5 - 1.0
+
+
+func _lp(fc: float) -> float:
+	return 1.0 - exp(-TAU * fc / RATE)
+
+
+func _norm(d: PackedFloat32Array) -> AudioStreamWAV:
+	var m := 0.0
+	for v in d:
+		m = maxf(m, absf(v))
+	if m > 0.0:
+		for i in d.size():
+			d[i] *= 0.8 / m
+	return _wav(d)
+
+
+func _buf(secs: float) -> PackedFloat32Array:
+	var d := PackedFloat32Array()
+	d.resize(int(RATE * secs))
+	return d
+
+
+func _snd_dart() -> AudioStreamWAV:
+	# a quick "fwip" through the air, then a woody thunk
+	var d := _buf(0.16)
+	var y := 0.0
+	var ph := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		if t < 0.08:
+			y += _lp(800 + 30000 * t) * (_rnd() - y)
+			d[i] = y * sin(PI * t / 0.08) * 0.6
+		else:
+			var u := t - 0.08
+			ph += TAU * (200 - 90 * minf(1.0, u / 0.05)) / RATE
+			d[i] = sin(ph) * exp(-u / 0.03) + _rnd() * exp(-u / 0.003) * 0.4
+	return _norm(d)
+
+
+func _snd_tack() -> AudioStreamWAV:
+	# three little metal pings
+	var d := _buf(0.22)
+	var f := [2600.0, 3100.0, 2800.0]
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for k in 3:
+			var u := t - k * 0.055
+			if u >= 0:
+				v += (sin(TAU * f[k] * u) + 0.5 * sin(TAU * 1.51 * f[k] * u)) * exp(-u / 0.035)
+		d[i] = v
+	return _norm(d)
+
+
+func _snd_ice() -> AudioStreamWAV:
+	# a glassy clink with a crackle of frost
+	var d := _buf(0.45)
+	var parts := [[2900.0, 1.0, 0.22], [4350.0, 0.6, 0.15], [6100.0, 0.4, 0.1], [7900.0, 0.25, 0.07]]
+	var cracks := []
+	for k in 9:
+		cracks.append(0.02 + (_rnd() * 0.5 + 0.5) * 0.25)
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for p in parts:
+			v += p[1] * sin(TAU * p[0] * t) * exp(-t / p[2])
+		for c in cracks:
+			var u: float = t - c
+			if u >= 0 and u < 0.02:
+				v += _rnd() * exp(-u / 0.003) * 0.7
+		d[i] = v
+	return _norm(d)
+
+
+func _snd_bomb() -> AudioStreamWAV:
+	# a crack and a deep rumbling boom
+	var d := _buf(0.7)
+	var y := 0.0
+	var y2 := 0.0
+	var ph := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		ph += TAU * (95 - 57 * minf(1.0, t / 0.35)) / RATE
+		y += _lp(500) * (_rnd() - y)
+		y2 += _lp(150) * (_rnd() - y2)
+		var v := sin(ph) * exp(-t / 0.22) + y * 3 * exp(-t / 0.18) + y2 * 6 * exp(-t / 0.3) + _rnd() * exp(-t / 0.008) * 0.6
+		d[i] = tanh(v * 1.5)
+	return _norm(d)
+
+
+func _snd_super() -> AudioStreamWAV:
+	# a heroic upward whoosh
+	var d := _buf(0.34)
+	var ph := 0.0
+	var y := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		ph += TAU * 260.0 * pow(5.0, minf(1.0, t / 0.3)) / RATE
+		y += _lp(1500 + 8000 * t) * (_rnd() - y)
+		var env := minf(1.0, t / 0.02) * minf(1.0, (0.34 - t) / 0.1)
+		d[i] = ((sin(ph) + 0.4 * sin(2 * ph) + 0.2 * sin(3 * ph)) * 0.7 + y * 1.2) * env
+	return _norm(d)
+
+
+func _snd_crunch() -> AudioStreamWAV:
+	# three crunchy bites, for the cookie
+	var d := _buf(0.16)
+	for i in d.size():
+		var t := float(i) / RATE
+		d[i] = _rnd() * exp(-fmod(t, 0.05) / 0.008)
+	return _norm(d)
+
+
+func _snd_purr() -> AudioStreamWAV:
+	# a soft, rumbly purr, for the Yarn Ball Cat
+	var d := _buf(0.6)
+	var y := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		y += _lp(320) * (_rnd() - y)
+		var am := pow(0.5 + 0.5 * sin(TAU * 24 * t), 2)
+		var env := minf(1.0, t / 0.06) * minf(1.0, (0.6 - t) / 0.18)
+		d[i] = (y * 4 + sin(TAU * 52 * t) * 0.25) * am * env
+	return _norm(d)
+
+
+func _snd_whip() -> AudioStreamWAV:
+	# a whoosh that snaps into a sharp crack
+	var d := _buf(0.24)
+	var y := 0.0
+	var ph := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		if t < 0.14:
+			y += _lp(300 + 20000 * t * t) * (_rnd() - y)
+			d[i] = y * pow(t / 0.14, 2) * 1.5
+		else:
+			var u := t - 0.14
+			ph += TAU * 1800 / RATE
+			d[i] = _rnd() * exp(-u / 0.004) * 1.4 + sin(ph) * exp(-u / 0.01) * 0.4
+	return _norm(d)
 
 
 func _play(stream: AudioStream, pitch: float, db: float) -> void:
@@ -192,11 +316,8 @@ func _hover_shop(p: Vector2) -> void:
 			if h[1] == "shop" and h[0].has_point(p):
 				k = h[2]
 				break
-	if k != hovered_shop and k >= 0:
-		if k == SNIPER:
-			_play(sfx_crunch, 1.0, -4.0)
-		else:
-			_play(sfx_mew, SHOP_PITCH[k], -3.0)
+	if k != hovered_shop and k >= 0 and k < sfx_shop.size():
+		_play(sfx_shop[k], 1.0, -7.0)
 	hovered_shop = k
 
 
