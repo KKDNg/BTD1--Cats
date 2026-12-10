@@ -206,7 +206,7 @@ function handleEvents() {
     else if (t === 8) { addBest(G.lives(), G.money()); showBest = true; placing = -1; selected = 0; }
     else if (t === 10) effects.push(["hiss", a * CELL, b * CELL, c * CELL, 0, 0.4, "#E24B4A"]);
     else if (t === 11) mood[a] = ["honk", 0.8];
-    else if (t === 9) { banner = "Out of lives"; bannerT = 999; }
+    else if (t === 9) { banner = "Out of Lives"; bannerT = 999; }
   }
 }
 function tick(dt) {
@@ -678,7 +678,7 @@ function drawCats(cats) {
       whip(cx + 7 * s, cy + 6 * s, aim, s, sw);
       if (p2 >= 3) whip(cx - 7 * s, cy + 6 * s, aim + 0.25, s, sw);   // Double Whip: one in each paw
     }
-    else if (k === 2 && m === "sneeze") txt("achoo", cx, cy - 18 * s, 14 * s, "#185FA5", "center");
+    else if (k === 2 && m === "sneeze") txt("Achoo", cx, cy - 18 * s, 14 * s, "#185FA5", "center");
   }
 }
 
@@ -977,7 +977,7 @@ function drawPlacing(route, cats) {
       ell(cx, cy, r, r, col + "1F", col, 2);
       if (reach > base + 0.001) {   // inside a Yarn Ball Cat's circle: show the normal range too, and the boost
         ctx.globalAlpha = 0.45; ell(cx, cy, base * c, base * c, null, col, 1); ctx.globalAlpha = 1;
-        txt(`+${Math.round((reach / base - 1) * 100)}% range`, cx, Math.max(cy - r - 6, cp(0, 0)[1] + 16), 12, DARK[YARN], "center", 700);
+        txt(`+${Math.round((reach / base - 1) * 100)}% Range`, cx, Math.max(cy - r - 6, cp(0, 0)[1] + 16), 12, DARK[YARN], "center", 700);
       }
     }
     const [x, y] = cp(tx, ty); ctx.fillStyle = col + "80"; ctx.fillRect(x, y, 2 * c, 2 * c); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x, y, 2 * c, 2 * c);
@@ -994,7 +994,7 @@ function drawTop() {
   if (bannerT > 0) {
     ctx.font = "700 20px system-ui, sans-serif"; const bw = ctx.measureText(banner).width + 40;
     box((W - bw) / 2, 120, bw, 40, "#fff", GREEN, 2, 10); txt(banner, W / 2, 147, 20, "#085041", "center", 700);
-    if (G.phase() >= 2) { const r = [W / 2 - 60, 168, 120, 40]; box(...r, GREEN, null, 1, 10); txt("Play again", W / 2, 194, 16, "#fff", "center"); hits.push([r, "restart"]); }
+    if (G.phase() >= 2) { const r = [W / 2 - 60, 168, 120, 40]; box(...r, GREEN, null, 1, 10); txt("Play Again", W / 2, 194, 16, "#fff", "center"); hits.push([r, "restart"]); }
   }
 }
 
@@ -1067,15 +1067,15 @@ const NB_NOTE = [
 const NB_REGROW_NOTE = "Heart-shaped: grows its layers back if left alone.";
 function drawNewBloon(x, y, cw, tier, regrow) {
   line(x + 14, y + 2, x + cw - 14, y + 2, "#D3D1C7", 1);
-  txt("New bloon!", x + 14, y + 20, 12, GREEN, "left", 700);
+  txt("New Bloon!", x + 14, y + 20, 12, GREEN, "left", 700);
   bloon(x + 36, y + 56, 17, tier, false, regrow);
   const nx = x + 70;
-  txt(regrow ? "Regrow bloons" : TIER_NAMES[tier], nx, y + 40, 16, INK, "left", 700);
+  txt(regrow ? "Regrow Bloons" : TIER_NAMES[tier], nx, y + 40, 16, INK, "left", 700);
   txt("Speed", nx, y + 60, 12, "#5F5E5A", "left", 600);
   for (let d = 0; d < 5; d++) ell(nx + 64 + d * 13, y + 56, 4.5, 4.5, d < NB_SPEED[tier] ? "#EF9F27" : "#D3D1C7");
-  txt("Pops into", nx, y + 80, 12, "#5F5E5A", "left", 600);
+  txt("Pops Into", nx, y + 80, 12, "#5F5E5A", "left", 600);
   const inside = NB_INSIDE[tier];
-  if (!inside.length) txt("nothing: gone!", nx + 64, y + 80, 12, INK, "left", 600);
+  if (!inside.length) txt("Nothing: Gone!", nx + 64, y + 80, 12, INK, "left", 600);
   inside.forEach((t, i) => bloon(nx + 70 + i * 17, y + 75, 6.5, t, false, regrow));
   const note = regrow ? NB_REGROW_NOTE : NB_NOTE[tier];
   txt(note, x + cw / 2, y + 102, fit(note, 13, cw - 28), "#085041", "center", 600);
@@ -1250,14 +1250,14 @@ function drawSettings() {
   line(close[0] + 13, close[1] + 13, close[0] + 27, close[1] + 27, "#444441", 2.2); line(close[0] + 27, close[1] + 13, close[0] + 13, close[1] + 27, "#444441", 2.2);
   hits.unshift([close, "close_settings"]);
   let y = r[1] + 62;
-  for (const [label, on, a] of [["Sound effects", soundOn, "sound"], ["Music", musicOn, "music"]]) {
+  for (const [label, on, a] of [["Sound Effects", soundOn, "sound"], ["Music", musicOn, "music"]]) {
     txt(label, r[0] + 16, y + 24, 16, INK, "left");
     box(r[0] + 236, y + 8, 48, 28, on ? GREEN : "#B4B2A9", null, 1, 14); ell(r[0] + 236 + (on ? 34 : 14), y + 22, 12, 12, "#fff");
     hits.unshift([[r[0], y, 300, 44], a]); y += 48;
   }
   if (inMenu) return;
-  const rb = [r[0] + 16, y + 10, 128, 44]; box(...rb, PAPER, "#B4B2A9", 1, 10); txt("Restart game", rb[0] + 64, rb[1] + 28, 15, INK, "center"); hits.unshift([rb, "restart"]);
-  const qb = [r[0] + 156, y + 10, 128, 44]; box(...qb, "#FCEBEB", "#E24B4A", 1, 10); txt("Quit to menu", qb[0] + 64, qb[1] + 28, 15, "#791F1F", "center"); hits.unshift([qb, "quit"]);
+  const rb = [r[0] + 16, y + 10, 128, 44]; box(...rb, PAPER, "#B4B2A9", 1, 10); txt("Restart Game", rb[0] + 64, rb[1] + 28, 15, INK, "center"); hits.unshift([rb, "restart"]);
+  const qb = [r[0] + 156, y + 10, 128, 44]; box(...qb, "#FCEBEB", "#E24B4A", 1, 10); txt("Quit to Menu", qb[0] + 64, qb[1] + 28, 15, "#791F1F", "center"); hits.unshift([qb, "quit"]);
 }
 
 // the main menu: bloons drift along the track behind a card with the title and buttons
@@ -1277,8 +1277,8 @@ function drawMenu(route) {
   const cx = W / 2;
   const rows = [];
   if (saveRound > 0) rows.push([[`Continue  (Round ${String(saveRound).padStart(2, "0")})`, "continue", true]]);
-  rows.push([["New game", "new_game", saveRound === 0]]);
-  rows.push([["Best runs", "best", false], ["Settings", "settings", false]]);
+  rows.push([["New Game", "new_game", saveRound === 0]]);
+  rows.push([["Best Runs", "best", false], ["Settings", "settings", false]]);
   const ch = 160 + rows.length * 52 + 8 - 22;   // the card fits its buttons
   box(cx - 170, 27, 340, ch, "rgba(0,0,0,0.12)", null, 1, 18);
   box(cx - 170, 22, 340, ch, "rgba(255,255,255,0.96)", "#D3D1C7", 2, 18);
@@ -1310,8 +1310,8 @@ function drawBest() {
   hits.unshift([[0, 0, W, H], "noop"]);   // nothing under the card takes taps
   if (inMenu) { ctx.fillStyle = "rgba(44,44,42,0.35)"; ctx.fillRect(0, 0, W, H); }
   box(x, y, cw, ch, inMenu ? "#fff" : "rgba(255,255,255,0.95)", GREEN, 2, 12);
-  txt("Best runs", cx, y + 36, 24, "#5F5E5A", "center", 600);
-  txt(won ? `Round ${G.total_rounds()} cleared!` : rows ? "Most lives left, then most money" : "", cx, y + 58, won ? 15 : 13, won ? "#085041" : "#5F5E5A", "center", won ? 600 : 500);
+  txt("Best Runs", cx, y + 36, 24, "#5F5E5A", "center", 600);
+  txt(won ? `Round ${G.total_rounds()} cleared!` : rows ? "Most Lives Left, Then Most Money" : "", cx, y + 58, won ? 15 : 13, won ? "#085041" : "#5F5E5A", "center", won ? 600 : 500);
   let ry = y + 68;
   if (rows) {
     txt("#", x + 22, ry + 12, 12, "#5F5E5A", "left", 500);
@@ -1332,7 +1332,7 @@ function drawBest() {
     box(...r, main ? (hot ? "#178A62" : GREEN) : (hot ? "#F1EFE8" : "#fff"), main ? "#0F6E56" : GREEN, 2, 10);
     txt(label, bx + w / 2, by + 26, 16, main ? "#fff" : "#085041", "center", 600); hits.unshift([r, a]);
   };
-  if (won) { btn(cx - 126, 120, "Play again", "restart", true); btn(cx + 6, 120, "Main menu", "menu", false); }
+  if (won) { btn(cx - 126, 120, "Play Again", "restart", true); btn(cx + 6, 120, "Main Menu", "menu", false); }
   else btn(cx - 60, 120, "Back", "close_best", false);
 }
 
@@ -1341,7 +1341,7 @@ function drawHowto() {
   ctx.fillStyle = "rgba(44,44,42,0.55)"; ctx.fillRect(0, 0, W, H);
   hits.push([[0, 0, W, H], "noop"]);
   const r = [W / 2 - 260, 50, 520, 290]; box(...r, "#fff", "#5F5E5A", 2, 16);
-  txt("How to play", r[0] + 20, r[1] + 38, 22, INK, "left", 700);
+  txt("How to Play", r[0] + 20, r[1] + 38, 22, INK, "left", 700);
   const close = [r[0] + r[2] - 50, r[1] + 10, 40, 40]; box(...close, "#fff", "#D3D1C7", 1, 10);
   line(close[0] + 13, close[1] + 13, close[0] + 27, close[1] + 27, "#444441", 2.2); line(close[0] + 27, close[1] + 13, close[0] + 13, close[1] + 27, "#444441", 2.2);
   hits.unshift([close, "close_howto"]);

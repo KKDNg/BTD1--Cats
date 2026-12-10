@@ -75,7 +75,7 @@ var selected := 0                  # selected cat id, or 0
 var show_settings := false
 var in_menu := true                # the main menu, shown before playing
 var menu_t := 0.0                  # seconds on the main menu, for its parade of bloons
-var show_howto := false            # the "How to play" panel on the main menu
+var show_howto := false            # the "How to Play" panel on the main menu
 var save_round := 0                # round the saved game resumes at, or 0 = no save
 var last_saved := ""
 const SAVE_PATH := "user://save.txt"
@@ -571,7 +571,7 @@ func _handle_events() -> void:
 				_cancel_place()
 				selected = 0
 			"lost":
-				banner = "Out of lives"
+				banner = "Out of Lives"
 				banner_t = 999.0
 
 
@@ -878,8 +878,8 @@ func _draw_menu() -> void:
 	var rows := []
 	if save_round > 0:
 		rows.append([["Continue  (Round %02d)" % save_round, "continue", true]])
-	rows.append([["New game", "new_game", save_round == 0]])
-	rows.append([["Best runs", "best", false], ["Settings", "settings", false]])
+	rows.append([["New Game", "new_game", save_round == 0]])
+	rows.append([["Best Runs", "best", false], ["Settings", "settings", false]])
 	if desktop and not OS.has_feature("web"):
 		rows.append([["Quit", "exit", false]])
 	var card := Rect2(Vector2(cx - 170, 22), Vector2(340, 160 + rows.size() * 52 + 8 - 22))   # the card fits its buttons
@@ -927,11 +927,11 @@ func _draw_best() -> void:
 	_box(card, Color(1, 1, 1, 1.0 if in_menu else 0.95), GREEN, 2.0)
 	var grey := Color("#5F5E5A")
 	var dark := Color("#085041")
-	_text(Vector2(x, y + 36), "Best runs", 24, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	_text(Vector2(x, y + 36), "Best Runs", 24, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
 	if won:
 		_text(Vector2(x, y + 58), "Round %d cleared!" % game.total_rounds(), 15, dark, HORIZONTAL_ALIGNMENT_CENTER, cw)
 	elif rows > 0:
-		_text(Vector2(x, y + 58), "Most lives left, then most money", 13, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(Vector2(x, y + 58), "Most Lives Left, Then Most Money", 13, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var ry := y + 68.0
 	if rows > 0:
 		_text(Vector2(x + 22, ry + 12), "#", 12, grey)
@@ -952,7 +952,7 @@ func _draw_best() -> void:
 		_text(Vector2(x, ry + 16), "Win a game to see your best runs here", 14, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
 		ry += 30.0
 	var by := ry + 14.0
-	var buttons := [[c.x - 126, "Play again", "restart", true], [c.x + 6, "Main menu", "menu", false]] if won else [[c.x - 60, "Back", "close_best", false]]
+	var buttons := [[c.x - 126, "Play Again", "restart", true], [c.x + 6, "Main Menu", "menu", false]] if won else [[c.x - 60, "Back", "close_best", false]]
 	for b in buttons:
 		var r := Rect2(Vector2(b[0], by), Vector2(120, 40))
 		var fill := GREEN if b[3] else Color.WHITE
@@ -989,7 +989,7 @@ func _draw_howto() -> void:
 	hits.append([Rect2(0, 0, W, H), "noop", null])
 	var r := Rect2(Vector2(W / 2.0 - 260, 50), Vector2(520, 290))
 	_box(r, Color.WHITE, Color("#5F5E5A"), 2.0)
-	_text(r.position + Vector2(20, 38), "How to play", 22, INK)
+	_text(r.position + Vector2(20, 38), "How to Play", 22, INK)
 	var close := Rect2(r.position + Vector2(r.size.x - 50, 10), Vector2(40, 40))
 	_box(close, Color.WHITE, Color("#D3D1C7"))
 	draw_line(close.get_center() + Vector2(-7, -7), close.get_center() + Vector2(7, 7), Color("#444441"), 2.2)
@@ -1426,7 +1426,7 @@ func _draw_cats() -> void:
 			if p2 >= 3:   # Double Whip: one in each paw
 				_draw_whip(centre + Vector2(-7, 6) * s, aim + 0.25, s, sw)
 		elif k == 2 and m == "sneeze":
-			_text(centre + Vector2(-14, -18) * s, "achoo", int(11 * s * 1.4), Color("#185FA5"))
+			_text(centre + Vector2(-14, -18) * s, "Achoo", int(11 * s * 1.4), Color("#185FA5"))
 
 
 func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false, hp := 1.0, heading := 0.0, show_hits := false) -> void:
@@ -1805,7 +1805,7 @@ func _draw_placing() -> void:
 			if reach > base_r + 0.001:
 				# inside a Yarn Ball Cat's circle: show the normal range too, and the boost
 				draw_arc(centre, base_r * CELL_PX * map_scale, 0, TAU, 64, Color(col, 0.45), 1.0)
-				_text(Vector2(centre.x - 60, maxf(centre.y - r - 6, cp(Vector2.ZERO).y + 16)), "+%d%% range" % roundi((reach / base_r - 1.0) * 100.0), 12, DARK[YARN], HORIZONTAL_ALIGNMENT_CENTER, 120)
+				_text(Vector2(centre.x - 60, maxf(centre.y - r - 6, cp(Vector2.ZERO).y + 16)), "+%d%% Range" % roundi((reach / base_r - 1.0) * 100.0), 12, DARK[YARN], HORIZONTAL_ALIGNMENT_CENTER, 120)
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), Color(col, 0.5))
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
 		_draw_cat_face(centre, map_scale, placing, "")
@@ -1826,7 +1826,7 @@ func _draw_top() -> void:
 		if game.phase() >= 2:
 			var rr := Rect2(Vector2(W / 2.0 - 60, 168), Vector2(120, 40))
 			_box(rr, GREEN)
-			_text(rr.position + Vector2(0, 26), "Play again", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 120)
+			_text(rr.position + Vector2(0, 26), "Play Again", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 120)
 			hits.append([rr, "restart", null])
 
 
@@ -2013,19 +2013,19 @@ func _draw_new_bloon(at: Vector2, cw: float, tier: int, regrow: bool, a: float) 
 	var x := at.x
 	var y := at.y
 	draw_line(Vector2(x + 14, y + 2), Vector2(x + cw - 14, y + 2), Color(Color("#D3D1C7"), a), 1.0)
-	_text(Vector2(x + 14, y + 20), "New bloon!", 12, Color(GREEN, a))
+	_text(Vector2(x + 14, y + 20), "New Bloon!", 12, Color(GREEN, a))
 	_draw_bloon(Vector2(x + 36, y + 56), 17.0, tier, false, regrow)
 	var nx := x + 70.0
-	var nm: String = ("Regrow bloons" if regrow else TIER_NAMES[tier])
+	var nm: String = ("Regrow Bloons" if regrow else TIER_NAMES[tier])
 	_text(Vector2(nx, y + 40), nm, 16, Color(INK, a))
 	_text(Vector2(nx, y + 60), "Speed", 12, Color(Color("#5F5E5A"), a))
 	for d in 5:
 		var on: bool = d < NB_SPEED[tier]
 		draw_circle(Vector2(nx + 64 + d * 13, y + 56), 4.5, Color(Color("#EF9F27") if on else Color("#D3D1C7"), a))
-	_text(Vector2(nx, y + 80), "Pops into", 12, Color(Color("#5F5E5A"), a))
+	_text(Vector2(nx, y + 80), "Pops Into", 12, Color(Color("#5F5E5A"), a))
 	var inside: Array = NB_INSIDE[tier]
 	if inside.is_empty():
-		_text(Vector2(nx + 64, y + 80), "nothing: gone!", 12, Color(INK, a))
+		_text(Vector2(nx + 64, y + 80), "Nothing: Gone!", 12, Color(INK, a))
 	for i in inside.size():
 		_draw_bloon(Vector2(nx + 70 + i * 17, y + 75), 6.5, inside[i], false, regrow)
 	var note: String = NB_REGROW_NOTE if regrow else NB_NOTE[tier]
@@ -2215,7 +2215,7 @@ func _draw_settings() -> void:
 	draw_line(close.get_center() + Vector2(7, -7), close.get_center() + Vector2(-7, 7), Color("#444441"), 2.2)
 	hits.push_front([close, "close_settings", null])
 	var y := r.position.y + 62
-	for row in [["Sound effects", sound_on, "sound"], ["Music", music_on, "music"]]:
+	for row in [["Sound Effects", sound_on, "sound"], ["Music", music_on, "music"]]:
 		_text(Vector2(r.position.x + 16, y + 24), row[0], 16, INK)
 		var sw := Rect2(Vector2(r.position.x + 236, y + 8), Vector2(48, 28))
 		_box(sw, GREEN if row[1] else Color("#B4B2A9"))
@@ -2226,9 +2226,9 @@ func _draw_settings() -> void:
 		return
 	var rb := Rect2(Vector2(r.position.x + 16, y + 10), Vector2(128, 44))
 	_box(rb, PAPER, Color("#B4B2A9"))
-	_text(rb.position + Vector2(0, 28), "Restart game", 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 128)
+	_text(rb.position + Vector2(0, 28), "Restart Game", 15, INK, HORIZONTAL_ALIGNMENT_CENTER, 128)
 	hits.push_front([rb, "restart", null])
 	var qb := Rect2(Vector2(r.position.x + 156, y + 10), Vector2(128, 44))
 	_box(qb, Color("#FCEBEB"), Color("#E24B4A"))
-	_text(qb.position + Vector2(0, 28), "Quit to menu", 15, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, 128)
+	_text(qb.position + Vector2(0, 28), "Quit to Menu", 15, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, 128)
 	hits.push_front([qb, "quit", null])
