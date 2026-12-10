@@ -6,12 +6,12 @@
 #       freeze_damage | special (tier 3 effects built into the game)
 # change: set | multiply | - (for special)
 tower,path,tier,name,cost,stat,change,value,blurb
-Dart,1,1,Sharp Claws,250,pierce,set,2,Darts pop 2 bloons
-Dart,1,2,Razor Claws,250,pierce,set,3,Darts pop 3 bloons
-Dart,1,3,Claw Swipe,500,damage,set,2,Each dart pops 2 layers
-Dart,2,1,Strong Arm,150,range,multiply,1.4,+40% range
-Dart,2,2,Quick Paws,250,attack_interval,multiply,0.75,Throws 33% faster
-Dart,2,3,Triple Darts,1000,special,-,-,Throws 3 darts at once
+Dart,1,1,Sharp Claws,175,pierce,set,2,Darts pop 2 bloons
+Dart,1,2,Razor Claws,175,pierce,set,3,Darts pop 3 bloons
+Dart,1,3,Claw Swipe,350,damage,set,2,Each dart pops 2 layers
+Dart,2,1,Strong Arm,100,range,multiply,1.4,+40% range
+Dart,2,2,Quick Paws,175,attack_interval,multiply,0.75,Throws 33% faster
+Dart,2,3,Triple Darts,700,special,-,-,Throws 3 darts at once
 Tack,1,1,Sharp Spikes,500,pierce,set,2,Spikes pop 2 bloons
 Tack,1,2,Claw Blades,500,pierce,set,3,Spikes pop 3 bloons
 Tack,1,3,Hissy Fit,1500,special,-,-,A burst of rage pops everything in range
