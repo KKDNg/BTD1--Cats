@@ -180,6 +180,9 @@ pub struct Bloon {
     pub distance: f32,
     /// Seconds of freeze left. Frozen bloons don't move.
     pub frozen: f32,
+    /// Seconds after thawing when it can't be frozen again, so a bloon
+    /// always creeps forward between sneezes (like BTD).
+    pub thaw_guard: f32,
     /// Regrow bloons (heart-shaped) grow back popped layers, up to this tier.
     pub regrow_to: Option<BloonTier>,
     /// Seconds since this Regrow bloon was last popped or grew.
@@ -221,7 +224,7 @@ pub enum Popped {
 
 impl Bloon {
     pub fn new(id: u32, tier: BloonTier) -> Self {
-        Self { id, tier, distance: 0.0, frozen: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits(), slow: 0.0, shatter: false, rush: 0.0, roar_t: 0.0, stomp_t: 0.0 }
+        Self { id, tier, distance: 0.0, frozen: 0.0, thaw_guard: 0.0, regrow_to: None, regrow_t: 0.0, lowest: tier, hp: tier.hits(), slow: 0.0, shatter: false, rush: 0.0, roar_t: 0.0, stomp_t: 0.0 }
     }
 
     pub fn new_regrow(id: u32, tier: BloonTier) -> Self {
@@ -297,6 +300,7 @@ impl Bloon {
             tier,
             distance: (self.distance - 0.18 * (k + 1) as f32).max(0.0),
             frozen: self.frozen,
+            thaw_guard: self.thaw_guard,
             regrow_to: self.regrow_to,
             regrow_t: 0.0,
             lowest: self.lowest.min(tier),

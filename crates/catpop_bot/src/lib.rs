@@ -38,12 +38,16 @@ fn boss_weight() -> f32 {
 
 const KINDS: [CatKind; 5] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
 
-/// BOT_ONLY=Dart (or Tack, Ice, Bomb, Super, Sniper): buy only that cat,
-/// to compare cats with each other. Unset: the usual mix.
+/// BOT_ONLY=Dart (or Tack, Ice, Bomb, Super, Sniper, or a pair such as
+/// Ice,Bomb): buy only those cats, to compare cats with each other.
+/// Unset: the usual mix.
 fn kinds() -> Vec<CatKind> {
     static V: std::sync::OnceLock<Vec<CatKind>> = std::sync::OnceLock::new();
     V.get_or_init(|| match std::env::var("BOT_ONLY") {
-        Ok(name) => CatKind::SHOP.into_iter().filter(|k| format!("{k:?}").eq_ignore_ascii_case(&name)).collect(),
+        Ok(names) => CatKind::SHOP
+            .into_iter()
+            .filter(|k| names.split(',').any(|n| format!("{k:?}").eq_ignore_ascii_case(n.trim())))
+            .collect(),
         Err(_) => KINDS.to_vec(),
     })
     .clone()
@@ -158,7 +162,15 @@ impl Bot {
                 best_now = Some((value, cost, a));
             }
         };
-        for kind in kinds() {
+        // With a pair in BOT_ONLY, keep the counts even: a cat of one kind
+        // only once the other kind has caught up.
+        let ks = kinds();
+        let count = |k: CatKind| g.cats.iter().filter(|c| c.cat.kind == k).count();
+        let fewest = ks.iter().map(|&k| count(k)).min().unwrap_or(0);
+        for kind in ks.iter().copied() {
+            if ks.len() > 1 && count(kind) > fewest {
+                continue;
+            }
             let base = kind.stats();
             let e = effective(&base, Bought::default());
             let mut spot: Option<(f32, GridPos)> = None;

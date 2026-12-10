@@ -35,6 +35,10 @@ const SCARED_RANGE: f32 = 1.8;
 const SHATTER_RANGE: f32 = 1.2;
 /// Permafrost: seconds of half speed after a bloon thaws.
 const PERMAFROST_S: f32 = 3.0;
+/// After a bloon thaws it can't be frozen again for this long, and a frozen
+/// bloon's freeze isn't topped up by another sneeze, so Ice Cats alone can't
+/// hold bloons in place forever.
+pub const THAW_GUARD_S: f32 = 0.5;
 /// Super Goose honks every this many throws, pushing bloons back.
 const HONK_EVERY: u32 = 50;
 const HONK_RANGE: f32 = 3.0;
@@ -623,8 +627,12 @@ impl Game {
             b.regrow(DT);
             if b.frozen > 0.0 {
                 b.frozen = (b.frozen - DT).max(0.0);
+                if b.frozen == 0.0 {
+                    b.thaw_guard = THAW_GUARD_S;
+                }
                 continue;
             }
+            b.thaw_guard = (b.thaw_guard - DT).max(0.0);
             if b.advance(DT, map) == Moved::Escaped {
                 escaped.push(b.id);
             }
@@ -895,17 +903,22 @@ impl Game {
                     let map = &self.map;
                     for b in &mut self.bloons {
                         let (x, y) = b.position(map);
-                        if (x - centre.0).powi(2) + (y - centre.1).powi(2) <= r2
-                            && !b.tier.immune_to_freeze()
-                        {
-                            b.frozen = b.frozen.max(freeze);
+                        if (x - centre.0).powi(2) + (y - centre.1).powi(2) <= r2 && !b.tier.immune_to_freeze() {
+                            // the sneeze stings every bloon it reaches...
+                            frozen.push(b.id);
+                            // ...but a bloon that's already frozen, or has
+                            // only just thawed, isn't frozen again: it has to
+                            // thaw and creep forward first
+                            if b.frozen > 0.0 || b.thaw_guard > 0.0 {
+                                continue;
+                            }
+                            b.frozen = freeze;
                             if eff.special(Special::Shatter) {
                                 b.shatter = true;
                             }
                             if eff.special(Special::Permafrost) {
                                 b.slow = b.slow.max(PERMAFROST_S);
                             }
-                            frozen.push(b.id);
                         }
                     }
                     self.events.push(Event::Froze {
@@ -936,6 +949,7 @@ impl Game {
             if was_frozen {
                 if let Some(b) = self.bloons.iter_mut().find(|b| b.id == id) {
                     b.frozen = 0.0;
+                    b.thaw_guard = THAW_GUARD_S;
                 }
             }
         }
@@ -1144,6 +1158,7 @@ impl Game {
                 if thaws {
                     if let Some(b) = self.bloons.iter_mut().find(|b| b.id == id) {
                         b.frozen = 0.0;
+                        b.thaw_guard = THAW_GUARD_S;
                     }
                 }
             }
@@ -1305,6 +1320,45 @@ mod tests {
         b.distance = distance;
         g.bloons.push(b);
         id
+    }
+
+    #[test]
+    fn thawed_bloons_cant_be_refrozen_straight_away() {
+        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 2), 0, 0);
+        let id = bloon_at(&mut g, BloonTier::Red, 3.0);
+        let b = g.bloons.iter_mut().find(|b| b.id == id).unwrap();
+        b.frozen = DT / 2.0;
+        g.move_bloons();
+        let b = g.bloons.iter().find(|b| b.id == id).unwrap();
+        assert_eq!(b.frozen, 0.0);
+        assert!(b.thaw_guard > 0.0);
+        g.cats[0].cat.cooldown = 0.0;
+        g.cats_attack();
+        assert_eq!(g.bloons.iter().find(|b| b.id == id).unwrap().frozen, 0.0, "still guarded");
+    }
+
+    #[test]
+    fn several_ice_cats_cant_hold_a_bloon_forever() {
+        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 2), 0, 0);
+        g.money = 10_000;
+        let spot = (0..g.map.width)
+            .flat_map(|x| (0..g.map.height).map(move |y| GridPos::new(x, y)))
+            .filter(|p| g.can_place(CatKind::Ice, *p).is_ok())
+            .min_by_key(|p| (p.x - 2).abs() + (p.y - 2).abs())
+            .unwrap();
+        g.place(CatKind::Ice, spot).unwrap();
+        let id = bloon_at(&mut g, BloonTier::Red, 3.0);
+        let start = g.bloons.iter().find(|b| b.id == id).unwrap().distance;
+        g.phase = Phase::Playing;
+        for _ in 0..(60 * 20) {
+            g.cats_attack();
+            g.move_bloons();
+            if g.bloons.iter().all(|b| b.id != id) {
+                return; // it got away (or popped): fine
+            }
+        }
+        let now = g.bloons.iter().find(|b| b.id == id).unwrap().distance;
+        assert!(now > start + 1.0, "stuck at {now} from {start}");
     }
 
     #[test]
