@@ -88,6 +88,7 @@ function loadText(t) {
 // Best runs: this device's top 5 wins, most lives left first, then most
 // money left. Kept apart from the saved game.
 const BEST_KEY = "bloons-td-1-clone-best", BEST_MAX = 5;
+let showOver = false;   // the Game Over card, after running out of lives
 let showBest = false, bestRuns = [], bestNew = -1;   // bestNew: the row of the run just won (-1: none, BEST_MAX: missed the list)
 const byBest = (a, b) => b[0] - a[0] || b[1] - a[1];
 function readBest() {
@@ -113,7 +114,7 @@ function autosave() {
   if (ph === 0) { const t = text(G.save_text()); if (t !== lastSaved) { writeSave(t); lastSaved = t; } }
   else if (ph >= 2 && lastSaved !== "over") { writeSave(""); lastSaved = "over"; }
 }
-function resetUi() { showBest = false; bestNew = -1; placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
+function resetUi() { showOver = false; showBest = false; bestNew = -1; placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
 function text(n) { return new TextDecoder().decode(new Uint8Array(mem.buffer, G.bytes_ptr(), n)); }
 
 async function boot() {
@@ -206,7 +207,7 @@ function handleEvents() {
     else if (t === 8) { addBest(G.lives(), G.money()); showBest = true; placing = -1; selected = 0; }
     else if (t === 10) effects.push(["hiss", a * CELL, b * CELL, c * CELL, 0, 0.4, "#E24B4A"]);
     else if (t === 11) mood[a] = ["honk", 0.8];
-    else if (t === 9) { banner = "Out of Lives"; bannerT = 999; }
+    else if (t === 9) { showOver = true; placing = -1; selected = 0; }
   }
 }
 function tick(dt) {
@@ -229,7 +230,7 @@ const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y
 function press(p) {
   cardUp = false;
   // Pressing a shop cat starts a drag; everything else acts on press.
-  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings && !inMenu && !showBest) {
+  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings && !inMenu && !showBest && !showOver) {
     if (G.money() >= G.cat_cost(h[2]) && G.phase() < 2) { selected = 0; placing = h[2]; dragging = true; dragFrom = h[2]; dragLeft = false; }
     return;
   }
@@ -594,6 +595,7 @@ function draw() {
   drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
   if (selected) drawCard(cats);
   if (showBest) drawBest();
+  if (showOver) drawOver();
   if (showSettings) drawSettings();
 }
 
@@ -898,7 +900,7 @@ function playPop(tier) {
 }
 function hoverShop(p) {
   let k = -1;
-  if (!inMenu && !showSettings && !showBest) for (const h of hits) if (h[1] === "shop" && inRect(h[0], p)) { k = h[2]; break; }
+  if (!inMenu && !showSettings && !showBest && !showOver) for (const h of hits) if (h[1] === "shop" && inRect(h[0], p)) { k = h[2]; break; }
   if (k !== hoveredShop && k >= 0 && sfx) playSfx(sfx.shop[k], 1, 0.45);
   hoveredShop = k;
 }
@@ -1334,6 +1336,24 @@ function drawBest() {
   };
   if (won) { btn(cx - 126, 120, "Play Again", "restart", true); btn(cx + 6, 120, "Main Menu", "menu", false); }
   else btn(cx - 60, 120, "Back", "close_best", false);
+}
+
+// Game Over, drawn like the round card: the round the bloons got you on.
+function drawOver() {
+  const cw = 300, ch = 194, cx = mapOX + MW * mapScale / 2, cy = mapOY + MH * mapScale / 2;
+  const x = cx - cw / 2, y = Math.max(6, cy - ch / 2);
+  hits.unshift([[0, 0, W, H], "noop"]);   // nothing under the card takes taps
+  box(x, y, cw, ch, "rgba(255,255,255,0.95)", GREEN, 2, 12);
+  txt("Game Over", cx, y + 36, 24, "#5F5E5A", "center", 600);
+  txt("Out of Lives", cx, y + 58, 15, "#791F1F", "center", 600);
+  txt("Round", cx, y + 86, 12, "#5F5E5A", "center", 600);
+  txt(`${String(G.round()).padStart(2, "0")} / ${G.total_rounds()}`, cx, y + 118, 32, INK, "center", 700);
+  const by = y + ch - 54, btn = (bx, label, a, main) => {
+    const r = [bx, by, 120, 40], hot = inRect(r, mouse);
+    box(...r, main ? (hot ? "#178A62" : GREEN) : (hot ? "#F1EFE8" : "#fff"), main ? "#0F6E56" : GREEN, 2, 10);
+    txt(label, bx + 60, by + 26, 16, main ? "#fff" : "#085041", "center", 600); hits.unshift([r, a]);
+  };
+  btn(cx - 126, "Try Again", "restart", true); btn(cx + 6, "Main Menu", "menu", false);
 }
 
 function drawHowto() {

@@ -83,6 +83,7 @@ const SAVE_PATH := "user://save.txt"
 # money left. Kept apart from the saved game, one "lives,money" per line.
 const BEST_PATH := "user://best.txt"
 const BEST_MAX := 5
+var show_over := false             # the Game Over card, after running out of lives
 var show_best := false
 var best_runs: Array = []          # [lives, money] pairs, best first
 var best_new := -1                 # row of the run just won (-1: none, BEST_MAX: missed the list)
@@ -397,7 +398,7 @@ func _play_pop(tier: int) -> void:
 
 func _hover_shop(p: Vector2) -> void:
 	var k := -1
-	if not in_menu and not show_settings and not show_best:
+	if not in_menu and not show_settings and not show_best and not show_over:
 		for h in hits:
 			if h[1] == "shop" and h[0].has_point(p):
 				k = h[2]
@@ -571,8 +572,9 @@ func _handle_events() -> void:
 				_cancel_place()
 				selected = 0
 			"lost":
-				banner = "Out of Lives"
-				banner_t = 999.0
+				show_over = true
+				_cancel_place()
+				selected = 0
 
 
 func _fx(kind: String, pos: Vector2, radius: float, life: float, col: Color) -> void:
@@ -654,7 +656,7 @@ func _press(p: Vector2) -> void:
 	card_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
-		if h[0].has_point(p) and h[1] == "shop" and not show_settings and not in_menu and not show_best:
+		if h[0].has_point(p) and h[1] == "shop" and not show_settings and not in_menu and not show_best and not show_over:
 			if game.money() >= game.cat_cost(h[2]) and game.phase() < 2:
 				selected = 0
 				placing = h[2]
@@ -819,6 +821,7 @@ func _do(action: String, arg) -> void:
 
 
 func _reset_ui() -> void:
+	show_over = false
 	show_best = false
 	best_new = -1
 	placing = -1
@@ -863,6 +866,8 @@ func _draw() -> void:
 		_draw_card()
 	if show_best:
 		_draw_best()
+	if show_over:
+		_draw_over()
 	if show_settings:
 		_draw_settings()
 
@@ -960,6 +965,32 @@ func _draw_best() -> void:
 			fill = fill.darkened(0.08) if b[3] else Color("#F1EFE8")
 		_box(r, fill, Color("#0F6E56") if b[3] else GREEN, 2.0)
 		_text(r.position + Vector2(0, 26), b[1], 16, Color.WHITE if b[3] else dark, HORIZONTAL_ALIGNMENT_CENTER, 120)
+		hits.push_front([r, b[2], null])
+
+
+func _draw_over() -> void:
+	# Game Over, drawn like the round card: the round the bloons got you on.
+	var cw := 300.0
+	var ch := 194.0
+	var c := map_origin + map_px * map_scale / 2.0
+	var card := Rect2(Vector2(c.x - cw / 2.0, maxf(6.0, c.y - ch / 2.0)), Vector2(cw, ch))
+	var x := card.position.x
+	var y := card.position.y
+	hits.push_front([Rect2(0, 0, W, H), "noop", null])   # nothing under the card takes taps
+	_box(card, Color(1, 1, 1, 0.95), GREEN, 2.0)
+	var grey := Color("#5F5E5A")
+	_text(Vector2(x, y + 36), "Game Over", 24, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	_text(Vector2(x, y + 58), "Out of Lives", 15, Color("#791F1F"), HORIZONTAL_ALIGNMENT_CENTER, cw)
+	_text(Vector2(x, y + 86), "Round", 12, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	_text(Vector2(x, y + 118), "%02d / %d" % [game.round(), game.total_rounds()], 32, INK, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	var by := y + ch - 54.0
+	for b in [[c.x - 126, "Try Again", "restart", true], [c.x + 6, "Main Menu", "menu", false]]:
+		var r := Rect2(Vector2(b[0], by), Vector2(120, 40))
+		var fill := GREEN if b[3] else Color.WHITE
+		if r.has_point(pointer):
+			fill = fill.darkened(0.08) if b[3] else Color("#F1EFE8")
+		_box(r, fill, Color("#0F6E56") if b[3] else GREEN, 2.0)
+		_text(r.position + Vector2(0, 26), b[1], 16, Color.WHITE if b[3] else Color("#085041"), HORIZONTAL_ALIGNMENT_CENTER, 120)
 		hits.push_front([r, b[2], null])
 
 
