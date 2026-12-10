@@ -38,6 +38,17 @@ fn boss_weight() -> f32 {
 
 const KINDS: [CatKind; 5] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
 
+/// BOT_ONLY=Dart (or Tack, Ice, Bomb, Super, Sniper): buy only that cat,
+/// to compare cats with each other. Unset: the usual mix.
+fn kinds() -> Vec<CatKind> {
+    static V: std::sync::OnceLock<Vec<CatKind>> = std::sync::OnceLock::new();
+    V.get_or_init(|| match std::env::var("BOT_ONLY") {
+        Ok(name) => CatKind::SHOP.into_iter().filter(|k| format!("{k:?}").eq_ignore_ascii_case(&name)).collect(),
+        Err(_) => KINDS.to_vec(),
+    })
+    .clone()
+}
+
 /// How the bot did in one round.
 #[derive(Debug, Clone)]
 pub struct RoundReport {
@@ -106,7 +117,10 @@ impl Bot {
             CatKind::Bomb => {
                 3.0 * d * (e.blast_radius.unwrap_or(1.5) / 1.5).powi(2) * if e.special(S::Fireworks) { 1.6 } else { 1.0 }
             }
-            CatKind::Ice => 0.0,
+            // a sneeze pops every bloon around it once Frostbite is bought;
+            // before that the Ice Cat only slows them, worth a little
+            CatKind::Ice if e.freeze_damage > 0 => 4.0 * e.freeze_damage as f32,
+            CatKind::Ice => 0.6,
             CatKind::Sniper => d,
             CatKind::Whip => {
                 let jumps = if e.special(S::ThunderCrack) { 10.0 } else if e.special(S::LightningLash) { 6.0 } else { 0.0 };
@@ -144,7 +158,7 @@ impl Bot {
                 best_now = Some((value, cost, a));
             }
         };
-        for kind in KINDS {
+        for kind in kinds() {
             let base = kind.stats();
             let e = effective(&base, Bought::default());
             let mut spot: Option<(f32, GridPos)> = None;
