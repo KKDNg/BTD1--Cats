@@ -732,27 +732,30 @@ let audio = null, sfx = null, lastPop = 0, hoveredShop = -1;
 function makeShopSounds(R, make) {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
   const TAU = Math.PI * 2, lpA = fc => 1 - Math.exp(-TAU * fc / R);
-  const norm = d => { let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); if (m > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.8 / m; };
+  const DUR = 0.5;   // every cat's sound is the same length
+  const norm = d => { const f = Math.floor(0.08 * R); for (let i = 0; i < f; i++) d[d.length - 1 - i] *= i / f;   // fade out the end
+    let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); if (m > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.8 / m; };
   const S = [];
   // 0 Dart: a quick "fwip" through the air, then a woody thunk
-  S[0] = make(0.16, d => { let y = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
+  S[0] = make(DUR, d => { let y = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
     if (t < 0.08) { y += lpA(800 + 30000 * t) * (rnd() - y); v += y * Math.sin(Math.PI * t / 0.08) * 0.6; }
-    else { const u = t - 0.08; ph += TAU * (200 - 90 * Math.min(1, u / 0.05)) / R; v += Math.sin(ph) * Math.exp(-u / 0.03) + rnd() * Math.exp(-u / 0.003) * 0.4; }
+    else { const u = t - 0.08; ph += TAU * (200 - 90 * Math.min(1, u / 0.05)) / R; v += Math.sin(ph) * Math.exp(-u / 0.03) + rnd() * Math.exp(-u / 0.003) * 0.4;
+      v += Math.sin(TAU * 170 * u) * Math.exp(-u / 0.15) * 0.6 * (0.5 + 0.5 * Math.sin(TAU * 28 * u)); }   // the dart quivering in the wood
     d[i] = v; } norm(d); });
   // 1 Tack: three little metal pings
-  S[1] = make(0.22, d => { const f = [2600, 3100, 2800]; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
-    for (let k = 0; k < 3; k++) { const u = t - k * 0.055; if (u >= 0) v += (Math.sin(TAU * f[k] * u) + 0.5 * Math.sin(TAU * 1.51 * f[k] * u)) * Math.exp(-u / 0.035); }
+  S[1] = make(DUR, d => { const f = [2600, 3100, 2800]; for (let i = 0; i < d.length; i++) { const t = i / R; let v = 0;
+    for (let k = 0; k < 3; k++) { const u = t - k * 0.12; if (u >= 0) v += (Math.sin(TAU * f[k] * u) + 0.5 * Math.sin(TAU * 1.51 * f[k] * u)) * Math.exp(-u / 0.07); }
     d[i] = v; } norm(d); });
   // 2 Ice: ice cubes tumbling out of a fridge dispenser: a short rattle of
   // the chute, then hard little clacks and bounces, a couple ringing off a glass
-  S[2] = make(0.75, d => {
+  S[2] = make(DUR, d => {
     const hits = [];   // [time, loudness, [mode freqs], ring time]
     let t0 = 0.07;
     for (let k = 0; k < 11; k++) {
-      t0 += 0.02 + (rnd() * 0.5 + 0.5) * (0.03 + k * 0.006);
+      t0 += 0.01 + (rnd() * 0.5 + 0.5) * (0.018 + k * 0.003);
       const amp = 0.45 + (rnd() * 0.5 + 0.5) * 0.55, base = 1700 + (rnd() * 0.5 + 0.5) * 2600;
       const glass = k === 4 || k === 9;
-      hits.push([t0, amp, glass ? [3200, 5100, 7300] : [650 + (rnd() * 0.5 + 0.5) * 300, base, base * 1.63], glass ? 0.14 : 0.018]);
+      hits.push([t0, amp, glass ? [3200, 5100, 7300] : [650 + (rnd() * 0.5 + 0.5) * 300, base, base * 1.63], glass ? 0.1 : 0.018]);
       if (rnd() > 0.1) hits.push([t0 + 0.012 + (rnd() * 0.5 + 0.5) * 0.02, amp * 0.45, [base * 1.1, base * 1.8], 0.015]);   // a bounce
     }
     let y = 0;
@@ -770,13 +773,13 @@ function makeShopSounds(R, make) {
     norm(d);
   });
   // 3 Bomb: a crack and a deep rumbling boom
-  S[3] = make(0.7, d => { let y = 0, y2 = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
+  S[3] = make(DUR, d => { let y = 0, y2 = 0, ph = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
     ph += TAU * (95 - 57 * Math.min(1, t / 0.35)) / R; y += lpA(500) * (rnd() - y); y2 += lpA(150) * (rnd() - y2);
-    const v = Math.sin(ph) * Math.exp(-t / 0.22) + y * 3 * Math.exp(-t / 0.18) + y2 * 6 * Math.exp(-t / 0.3) + rnd() * Math.exp(-t / 0.008) * 0.6;
+    const v = Math.sin(ph) * Math.exp(-t / 0.16) + y * 3 * Math.exp(-t / 0.13) + y2 * 6 * Math.exp(-t / 0.2) + rnd() * Math.exp(-t / 0.008) * 0.6;
     d[i] = Math.tanh(v * 1.5); } norm(d); });
   // 4 Super: a magical sparkle: a quick run of bright chimes up the scale,
   // with a shimmer of glitter in the air
-  S[4] = make(0.75, d => {
+  S[4] = make(DUR, d => {
     const notes = [1047, 1319, 1568, 2093, 2637, 3136];
     let h = 0;
     for (let i = 0; i < d.length; i++) { const t = i / R, x = rnd(); let v = 0;
@@ -784,13 +787,13 @@ function makeShopSounds(R, make) {
         v += (Math.sin(TAU * f * u) + 0.3 * Math.sin(TAU * f * 1.004 * u) + 0.5 * Math.sin(TAU * 2.76 * f * u) * Math.exp(-u / 0.05))
           * Math.min(1, u / 0.002) * Math.exp(-u / 0.18) * (1 - 0.08 * k); });
       h += lpA(6000) * (x - h);
-      v += (x - h) * Math.sin(Math.PI * Math.min(1, t / 0.55)) * (0.6 + 0.4 * Math.sin(TAU * 18 * t)) * 0.25;   // glitter
+      v += (x - h) * Math.sin(Math.PI * Math.min(1, t / 0.4)) * (0.6 + 0.4 * Math.sin(TAU * 18 * t)) * 0.25;   // glitter
       d[i] = v; }
     norm(d);
   });
   // 5 Sniper Cookie: one rifle shot: a sharp crack, a punchy thump, and
   // the bang rolling away as an echo
-  S[5] = make(0.6, d => {
+  S[5] = make(DUR, d => {
     const dry = new Float32Array(d.length); let y = 0, ph = 0;
     for (let i = 0; i < d.length; i++) { const t = i / R, x = rnd();
       y += lpA(1800) * (x - y); ph += TAU * (140 - 70 * Math.min(1, t / 0.08)) / R;
@@ -805,20 +808,20 @@ function makeShopSounds(R, make) {
     norm(d);
   });
   // 6 Yarn: a soft, rumbly purr
-  S[6] = make(0.6, d => { let y = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
+  S[6] = make(DUR, d => { let y = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
     y += lpA(320) * (rnd() - y); const am = Math.pow(0.5 + 0.5 * Math.sin(TAU * 24 * t), 2);
-    const env = Math.min(1, t / 0.06) * Math.min(1, (0.6 - t) / 0.18);
+    const env = Math.min(1, t / 0.06) * Math.min(1, (DUR - t) / 0.15);
     d[i] = (y * 4 + Math.sin(TAU * 52 * t) * 0.25) * am * env; } norm(d); });
   // 7 Whip: the classic crack: a swish that climbs in pitch, a sharp snap
   // with a bright "tssh", and a slap of echo after it
-  S[7] = make(0.42, d => {
+  S[7] = make(DUR, d => {
     const dry = new Float32Array(d.length); let a1 = 0, a2 = 0, h = 0;
     for (let i = 0; i < d.length; i++) { const t = i / R, x = rnd(); let v = 0;
-      if (t < 0.18) {   // swish: a band of noise sweeping up from low to high
-        const fc = 400 * Math.pow(10, t / 0.18); a1 += lpA(fc * 1.5) * (x - a1); a2 += lpA(fc * 0.6) * (x - a2);
-        v = (a1 - a2) * Math.pow(t / 0.18, 1.5) * 1.1;
+      if (t < 0.22) {   // swish: a band of noise sweeping up from low to high
+        const fc = 400 * Math.pow(10, t / 0.22); a1 += lpA(fc * 1.5) * (x - a1); a2 += lpA(fc * 0.6) * (x - a2);
+        v = (a1 - a2) * Math.pow(t / 0.22, 1.5) * 1.1;
       } else {   // crack: a near-instant snap, then a bright hiss dying away
-        const u = t - 0.18; h += lpA(2500) * (x - h);
+        const u = t - 0.22; h += lpA(2500) * (x - h);
         v = Math.exp(-u / 0.0008) * (i % 2 ? 1.5 : -1.5) + (x - h) * (Math.exp(-u / 0.004) * 2.5 + Math.exp(-u / 0.03) * 0.6);
       }
       dry[i] = v;

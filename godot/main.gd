@@ -153,7 +153,13 @@ func _lp(fc: float) -> float:
 	return 1.0 - exp(-TAU * fc / RATE)
 
 
+const SND_DUR := 0.5   # every cat's sound is the same length
+
+
 func _norm(d: PackedFloat32Array) -> AudioStreamWAV:
+	var fade := int(0.08 * RATE)   # fade out the end
+	for i in fade:
+		d[d.size() - 1 - i] *= float(i) / fade
 	var m := 0.0
 	for v in d:
 		m = maxf(m, absf(v))
@@ -171,7 +177,7 @@ func _buf(secs: float) -> PackedFloat32Array:
 
 func _snd_dart() -> AudioStreamWAV:
 	# a quick "fwip" through the air, then a woody thunk
-	var d := _buf(0.16)
+	var d := _buf(SND_DUR)
 	var y := 0.0
 	var ph := 0.0
 	for i in d.size():
@@ -183,20 +189,21 @@ func _snd_dart() -> AudioStreamWAV:
 			var u := t - 0.08
 			ph += TAU * (200 - 90 * minf(1.0, u / 0.05)) / RATE
 			d[i] = sin(ph) * exp(-u / 0.03) + _rnd() * exp(-u / 0.003) * 0.4
+			d[i] += sin(TAU * 170 * u) * exp(-u / 0.15) * 0.6 * (0.5 + 0.5 * sin(TAU * 28 * u))   # the dart quivering in the wood
 	return _norm(d)
 
 
 func _snd_tack() -> AudioStreamWAV:
 	# three little metal pings
-	var d := _buf(0.22)
+	var d := _buf(SND_DUR)
 	var f := [2600.0, 3100.0, 2800.0]
 	for i in d.size():
 		var t := float(i) / RATE
 		var v := 0.0
 		for k in 3:
-			var u := t - k * 0.055
+			var u := t - k * 0.12
 			if u >= 0:
-				v += (sin(TAU * f[k] * u) + 0.5 * sin(TAU * 1.51 * f[k] * u)) * exp(-u / 0.035)
+				v += (sin(TAU * f[k] * u) + 0.5 * sin(TAU * 1.51 * f[k] * u)) * exp(-u / 0.07)
 		d[i] = v
 	return _norm(d)
 
@@ -207,15 +214,15 @@ func _snd_ice() -> AudioStreamWAV:
 	var hits := []   # [time, loudness, [mode freqs], ring time]
 	var t0 := 0.07
 	for k in 11:
-		t0 += 0.02 + (_rnd() * 0.5 + 0.5) * (0.03 + k * 0.006)
+		t0 += 0.01 + (_rnd() * 0.5 + 0.5) * (0.018 + k * 0.003)
 		var amp := 0.45 + (_rnd() * 0.5 + 0.5) * 0.55
 		var base := 1700 + (_rnd() * 0.5 + 0.5) * 2600
 		var glass := k == 4 or k == 9
 		var modes := [3200.0, 5100.0, 7300.0] if glass else [650 + (_rnd() * 0.5 + 0.5) * 300, base, base * 1.63]
-		hits.append([t0, amp, modes, 0.14 if glass else 0.018])
+		hits.append([t0, amp, modes, 0.1 if glass else 0.018])
 		if _rnd() > 0.1:   # a bounce
 			hits.append([t0 + 0.012 + (_rnd() * 0.5 + 0.5) * 0.02, amp * 0.45, [base * 1.1, base * 1.8], 0.015])
-	var d := _buf(0.75)
+	var d := _buf(SND_DUR)
 	var y := 0.0
 	for i in d.size():
 		var t := float(i) / RATE
@@ -241,7 +248,7 @@ func _snd_ice() -> AudioStreamWAV:
 
 func _snd_bomb() -> AudioStreamWAV:
 	# a crack and a deep rumbling boom
-	var d := _buf(0.7)
+	var d := _buf(SND_DUR)
 	var y := 0.0
 	var y2 := 0.0
 	var ph := 0.0
@@ -250,7 +257,7 @@ func _snd_bomb() -> AudioStreamWAV:
 		ph += TAU * (95 - 57 * minf(1.0, t / 0.35)) / RATE
 		y += _lp(500) * (_rnd() - y)
 		y2 += _lp(150) * (_rnd() - y2)
-		var v := sin(ph) * exp(-t / 0.22) + y * 3 * exp(-t / 0.18) + y2 * 6 * exp(-t / 0.3) + _rnd() * exp(-t / 0.008) * 0.6
+		var v := sin(ph) * exp(-t / 0.16) + y * 3 * exp(-t / 0.13) + y2 * 6 * exp(-t / 0.2) + _rnd() * exp(-t / 0.008) * 0.6
 		d[i] = tanh(v * 1.5)
 	return _norm(d)
 
@@ -259,7 +266,7 @@ func _snd_super() -> AudioStreamWAV:
 	# a magical sparkle: a quick run of bright chimes up the scale, with a
 	# shimmer of glitter in the air
 	var notes := [1047.0, 1319.0, 1568.0, 2093.0, 2637.0, 3136.0]
-	var d := _buf(0.75)
+	var d := _buf(SND_DUR)
 	var h := 0.0
 	for i in d.size():
 		var t := float(i) / RATE
@@ -273,7 +280,7 @@ func _snd_super() -> AudioStreamWAV:
 			v += (sin(TAU * f * u) + 0.3 * sin(TAU * f * 1.004 * u) + 0.5 * sin(TAU * 2.76 * f * u) * exp(-u / 0.05)) \
 				* minf(1.0, u / 0.002) * exp(-u / 0.18) * (1 - 0.08 * k)
 		h += _lp(6000) * (x - h)
-		v += (x - h) * sin(PI * minf(1.0, t / 0.55)) * (0.6 + 0.4 * sin(TAU * 18 * t)) * 0.25   # glitter
+		v += (x - h) * sin(PI * minf(1.0, t / 0.4)) * (0.6 + 0.4 * sin(TAU * 18 * t)) * 0.25   # glitter
 		d[i] = v
 	return _norm(d)
 
@@ -281,7 +288,7 @@ func _snd_super() -> AudioStreamWAV:
 func _snd_rifle() -> AudioStreamWAV:
 	# one rifle shot, for the Sniper Cookie: a sharp crack, a punchy thump,
 	# and the bang rolling away as an echo
-	var dry := _buf(0.6)
+	var dry := _buf(SND_DUR)
 	var y := 0.0
 	var ph := 0.0
 	for i in dry.size():
@@ -290,7 +297,7 @@ func _snd_rifle() -> AudioStreamWAV:
 		y += _lp(1800) * (x - y)
 		ph += TAU * (140 - 70 * minf(1.0, t / 0.08)) / RATE
 		dry[i] = x * exp(-t / 0.003) * 1.5 + y * 3 * exp(-t / 0.05) + sin(ph) * exp(-t / 0.06) * 0.9
-	var d := _buf(0.6)
+	var d := _buf(SND_DUR)
 	var e1 := int(0.11 * RATE)
 	var e2 := int(0.24 * RATE)
 	var lo := 0.0
@@ -303,13 +310,13 @@ func _snd_rifle() -> AudioStreamWAV:
 
 func _snd_purr() -> AudioStreamWAV:
 	# a soft, rumbly purr, for the Yarn Ball Cat
-	var d := _buf(0.6)
+	var d := _buf(SND_DUR)
 	var y := 0.0
 	for i in d.size():
 		var t := float(i) / RATE
 		y += _lp(320) * (_rnd() - y)
 		var am := pow(0.5 + 0.5 * sin(TAU * 24 * t), 2)
-		var env := minf(1.0, t / 0.06) * minf(1.0, (0.6 - t) / 0.18)
+		var env := minf(1.0, t / 0.06) * minf(1.0, (SND_DUR - t) / 0.15)
 		d[i] = (y * 4 + sin(TAU * 52 * t) * 0.25) * am * env
 	return _norm(d)
 
@@ -317,31 +324,34 @@ func _snd_purr() -> AudioStreamWAV:
 func _snd_whip() -> AudioStreamWAV:
 	# the classic crack: a swish that climbs in pitch, a sharp snap with a
 	# bright "tssh", and a slap of echo after it
-	var dry := _buf(0.42)
+	var dry := _buf(SND_DUR)
 	var a1 := 0.0
 	var a2 := 0.0
 	var h := 0.0
 	for i in dry.size():
 		var t := float(i) / RATE
 		var x := _rnd()
-		if t < 0.18:
+		if t < 0.22:
 			# swish: a band of noise sweeping up from low to high
-			var fc := 400.0 * pow(10.0, t / 0.18)
+			var fc := 400.0 * pow(10.0, t / 0.22)
 			a1 += _lp(fc * 1.5) * (x - a1)
 			a2 += _lp(fc * 0.6) * (x - a2)
-			dry[i] = (a1 - a2) * pow(t / 0.18, 1.5) * 1.1
+			dry[i] = (a1 - a2) * pow(t / 0.22, 1.5) * 1.1
 		else:
 			# crack: a near-instant snap, then a bright hiss dying away
-			var u := t - 0.18
+			var u := t - 0.22
 			h += _lp(2500) * (x - h)
 			dry[i] = exp(-u / 0.0008) * (1.5 if i % 2 == 1 else -1.5) + (x - h) * (exp(-u / 0.004) * 2.5 + exp(-u / 0.03) * 0.6)
 	# slapback echo, like the crack bouncing off a wall
-	var d := _buf(0.42)
+	var d := _buf(SND_DUR)
 	var e1 := int(0.06 * RATE)
 	var e2 := int(0.13 * RATE)
 	for i in d.size():
 		d[i] = dry[i] + (dry[i - e1] * 0.3 if i >= e1 else 0.0) + (dry[i - e2] * 0.12 if i >= e2 else 0.0)
 	# squash it so the crack sounds loud and punchy
+	var fade := int(0.08 * RATE)
+	for i in fade:
+		d[d.size() - 1 - i] *= float(i) / fade
 	var m := 0.0
 	for v in d:
 		m = maxf(m, absf(v))
