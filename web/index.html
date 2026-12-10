@@ -986,20 +986,23 @@ function drawRound() {
   const e = roundT * roundT * (3 - 2 * roundT), s = 2 - e;
   const cx = mapOX + MW * mapScale / 2, cy = mapOY + MH * mapScale / 2;
   const bx = cx + (RAIL_L / 2 - cx) * e;   // block centre x ("Round" centres in the whole left panel)
-  const py = (cy - 34 * s - 14) + (12 - (cy - 34 * s - 14)) * e;
+  const nb = G.new_bloon(G.round());   // a bloon this round brings in for the first time
+  const lift = nb >= 0 ? 58 : 0;       // the card moves up to fit its "New bloon" part
+  const py = (cy - 34 * s - 14 - lift) + (12 - (cy - 34 * s - 14 - lift)) * e;
   const cardA = 1 - e;
   if (cardA > 0.01) {
-    const cw = 260, top = py - 14, ch = 34 * s + 14 + 80;
+    const cw = nb >= 0 ? 300 : 260, top = py - 14, base = 34 * s + 14 + 80, ch = base + (nb >= 0 ? 112 : 0);
     ctx.globalAlpha = cardA;
     box(cx - cw / 2, top, cw, ch, "rgba(255,255,255,0.92)", GREEN, 2, 12);
-    txt(cleared || "Get your cats ready", cx, top + ch - 40, 15, "#085041", "center");
-    txt("Press ▶ to start", cx, top + ch - 16, 13, "#5F5E5A", "center", 500);
+    txt(cleared || "Get your cats ready", cx, top + base - 40, 15, "#085041", "center");
+    txt("Press ▶ to start", cx, top + base - 16, 13, "#5F5E5A", "center", 500);
+    if (nb >= 0) drawNewBloon(cx - cw / 2, top + base, cw, nb % 16, nb >= 16);
   }
   ctx.globalAlpha = 1;
   // "Round" is centred on the card and right-aligned in the left panel
   ctx.font = `600 ${Math.round(12 * s)}px system-ui, sans-serif`;
   const rwid = ctx.measureText("Round").width;
-  const cardY = cy - 34 * s - 14;   // where the block sits on the card
+  const cardY = cy - 34 * s - 14 - lift;   // where the block sits on the card
   txt("Round", bx + (RAIL_L / 2 - 8 - rwid / 2) * e, (cardY + 13 * s) * (1 - e) + (rowMid(0, LEFT_ROWS.round) + 4) * e, Math.round(12 * s), "#5F5E5A", "center");   // lands on its row
   // "01 / 80": centred on the card; right-aligned once it settles in the
   // left panel.
@@ -1021,6 +1024,43 @@ function strip(border) {
   box(mapOX, y, w, h, "#fff", border, 1, 6);
   return {x: mapOX, y, w, h};
 }
+// The "New bloon" part of the round card: what the bloon looks like, how fast
+// it is, what it pops into, and a line about it.
+const TIER_NAMES = ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Black", "White", "Rainbow", "Ceramic", "Fish Blimp", "Dino Nugget"];
+const NB_SPEED = [1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 3, 1, 1];   // dots out of 5, by tier
+const NB_INSIDE = [[], [0], [1], [2], [3], [4], [5], [6], [7], [6, 5, 4, 3, 2, 1, 0], [9, 9], [10, 10, 10, 10], [11, 11, 11, 11]];
+const NB_NOTE = [
+  "The classic: slow, simple, one pop.",
+  "A red bloon wearing an orange coat.",
+  "Zippy! Spread your cats along the track.",
+  "Even faster, and full of yellows.",
+  "Speedy. An Ice Cat can slow it right down.",
+  "Faster than blue, slower than violet.",
+  "The fastest of the single colours.",
+  "Tough skin: Bomb Cat blasts bounce right off.",
+  "Too cold to care: the Ice Cat can't freeze it.",
+  "One of every colour hiding inside!",
+  "A clay shell: takes 10 hits to crack open.",
+  "A giant fish. It takes 200 hits to pop.",
+  "The boss. Watch out for its tricks!",
+];
+const NB_REGROW_NOTE = "Heart-shaped: grows its layers back if left alone.";
+function drawNewBloon(x, y, cw, tier, regrow) {
+  line(x + 14, y + 2, x + cw - 14, y + 2, "#D3D1C7", 1);
+  txt("New bloon!", x + 14, y + 20, 12, GREEN, "left", 700);
+  bloon(x + 36, y + 56, 17, tier, false, regrow);
+  const nx = x + 70;
+  txt(regrow ? "Regrow bloons" : TIER_NAMES[tier], nx, y + 40, 16, INK, "left", 700);
+  txt("Speed", nx, y + 60, 12, "#5F5E5A", "left", 600);
+  for (let d = 0; d < 5; d++) ell(nx + 64 + d * 13, y + 56, 4.5, 4.5, d < NB_SPEED[tier] ? "#EF9F27" : "#D3D1C7");
+  txt("Pops into", nx, y + 80, 12, "#5F5E5A", "left", 600);
+  const inside = NB_INSIDE[tier];
+  if (!inside.length) txt("nothing: gone!", nx + 64, y + 80, 12, INK, "left", 600);
+  inside.forEach((t, i) => bloon(nx + 70 + i * 17, y + 75, 6.5, t, false, regrow));
+  const note = regrow ? NB_REGROW_NOTE : NB_NOTE[tier];
+  txt(note, x + cw / 2, y + 102, fit(note, 13, cw - 28), "#085041", "center", 600);
+}
+
 function drawNote() {
   if (G.phase() >= 2 || placing >= 0) return;
   const said = text(G.round_comment(G.round()));

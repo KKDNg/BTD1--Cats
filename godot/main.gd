@@ -1825,18 +1825,24 @@ func _draw_round() -> void:
 	var s := lerpf(2.0, 1.0, e)
 	var bw := RAIL_L   # "Round" centres in the whole left panel
 	var centre := map_origin + map_px * map_scale / 2.0
-	var box_c := Vector2(centre.x - 46.0 * s, centre.y - 34.0 * s - 14.0)
+	var nb: int = game.new_bloon(game.round())   # a bloon this round brings in for the first time
+	var lift := 58.0 if nb >= 0 else 0.0          # the card moves up to fit its "New bloon" part
+	var box_c := Vector2(centre.x - 46.0 * s, centre.y - 34.0 * s - 14.0 - lift)
 	var box_r := Vector2(0.0, 12.0)
 	var pos := box_c.lerp(box_r, e)
 	var box_w := lerpf(92.0 * s, bw, e)
 	var card_a := 1.0 - e
 	if card_a > 0.01:
-		var cw := 260.0
-		var card := Rect2(Vector2(centre.x - cw / 2.0, pos.y - 14.0), Vector2(cw, 34.0 * s + 14.0 + 80.0))
+		var cw := 300.0 if nb >= 0 else 260.0
+		var base := 34.0 * s + 14.0 + 80.0
+		var card := Rect2(Vector2(centre.x - cw / 2.0, pos.y - 14.0), Vector2(cw, base + (112.0 if nb >= 0 else 0.0)))
 		_box(card, Color(1, 1, 1, 0.92 * card_a), Color(GREEN, card_a), 2.0)
 		var sub := cleared if cleared != "" else "Get your cats ready"
-		_text(Vector2(card.position.x, card.end.y - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
-		_text(Vector2(card.position.x, card.end.y - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		var bot := card.position.y + base
+		_text(Vector2(card.position.x, bot - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(Vector2(card.position.x, bot - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		if nb >= 0:
+			_draw_new_bloon(Vector2(card.position.x, bot), cw, nb % 16, nb >= 16, card_a)
 	var a := 1.0
 	# "Round" is centred on the card and right-aligned in the left panel
 	var rs := int(round(12.0 * s))
@@ -1863,6 +1869,51 @@ func _draw_round() -> void:
 	_text(Vector2(xa, ny), pa, F, Color(INK, a))
 	_text(Vector2(xb, ny), "/", F, Color(INK, a))
 	_text(Vector2(xc, ny), pc, F, Color(INK, a))
+
+
+# The "New bloon" part of the round card: what the bloon looks like, how
+# fast it is, what it pops into, and a line about it.
+const NB_SPEED := [1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 3, 1, 1]   # dots out of 5, by tier
+const NB_INSIDE := [[], [0], [1], [2], [3], [4], [5], [6], [7], [6, 5, 4, 3, 2, 1, 0], [9, 9], [10, 10, 10, 10], [11, 11, 11, 11]]
+const NB_NOTE := [
+	"The classic: slow, simple, one pop.",
+	"A red bloon wearing an orange coat.",
+	"Zippy! Spread your cats along the track.",
+	"Even faster, and full of yellows.",
+	"Speedy. An Ice Cat can slow it right down.",
+	"Faster than blue, slower than violet.",
+	"The fastest of the single colours.",
+	"Tough skin: Bomb Cat blasts bounce right off.",
+	"Too cold to care: the Ice Cat can't freeze it.",
+	"One of every colour hiding inside!",
+	"A clay shell: takes 10 hits to crack open.",
+	"A giant fish. It takes 200 hits to pop.",
+	"The boss. Watch out for its tricks!",
+]
+const NB_REGROW_NOTE := "Heart-shaped: grows its layers back if left alone."
+
+
+func _draw_new_bloon(at: Vector2, cw: float, tier: int, regrow: bool, a: float) -> void:
+	var x := at.x
+	var y := at.y
+	draw_line(Vector2(x + 14, y + 2), Vector2(x + cw - 14, y + 2), Color(Color("#D3D1C7"), a), 1.0)
+	_text(Vector2(x + 14, y + 20), "New bloon!", 12, Color(GREEN, a))
+	_draw_bloon(Vector2(x + 36, y + 56), 17.0, tier, false, regrow)
+	var nx := x + 70.0
+	var nm: String = ("Regrow bloons" if regrow else TIER_NAMES[tier])
+	_text(Vector2(nx, y + 40), nm, 16, Color(INK, a))
+	_text(Vector2(nx, y + 60), "Speed", 12, Color(Color("#5F5E5A"), a))
+	for d in 5:
+		var on: bool = d < NB_SPEED[tier]
+		draw_circle(Vector2(nx + 64 + d * 13, y + 56), 4.5, Color(Color("#EF9F27") if on else Color("#D3D1C7"), a))
+	_text(Vector2(nx, y + 80), "Pops into", 12, Color(Color("#5F5E5A"), a))
+	var inside: Array = NB_INSIDE[tier]
+	if inside.is_empty():
+		_text(Vector2(nx + 64, y + 80), "nothing: gone!", 12, Color(INK, a))
+	for i in inside.size():
+		_draw_bloon(Vector2(nx + 70 + i * 17, y + 75), 6.5, inside[i], false, regrow)
+	var note: String = NB_REGROW_NOTE if regrow else NB_NOTE[tier]
+	_text(Vector2(x + 14, y + 102), note, _fit(note, 13, cw - 28), Color(Color("#085041"), a), HORIZONTAL_ALIGNMENT_CENTER, cw - 28)
 
 
 func _draw_note() -> void:

@@ -84,6 +84,16 @@ pub extern "C" fn load_save(n: u32) -> i32 {
     }
 }
 
+/// The bloon round `n` brings in for the first time: tier, +16 for regrow,
+/// or -1 if none.
+#[unsafe(no_mangle)]
+pub extern "C" fn new_bloon(n: i32) -> i32 {
+    with(|g| match g.new_bloon(n as u32) {
+        Some((t, regrow)) => t as i32 + if regrow { 16 } else { 0 },
+        None => -1,
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn reset() {
     with(|g| *g = Game::new());

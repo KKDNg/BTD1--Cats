@@ -310,6 +310,27 @@ impl Game {
     }
 
     /// The round shown in "Upcoming": the one playing, or the next one.
+    /// The bloon round `n` brings in for the first time, for the "New bloon"
+    /// card: the toughest tier not seen in any earlier round, or regrow
+    /// bloons the first time any show up. `(tier, regrow)`.
+    pub fn new_bloon(&self, n: u32) -> Option<(BloonTier, bool)> {
+        let mut seen = std::collections::HashSet::new();
+        let mut regrow_seen = false;
+        for r in self.rounds.iter().filter(|r| r.number < n) {
+            for g in &r.groups {
+                seen.extend(g.tiers.iter().copied());
+                regrow_seen |= g.regrow;
+            }
+        }
+        let r = self.rounds.iter().find(|r| r.number == n)?;
+        let fresh = r.groups.iter().flat_map(|g| g.tiers.iter().copied()).filter(|t| !seen.contains(t)).max();
+        if let Some(t) = fresh {
+            return Some((t, false));
+        }
+        let g = r.groups.iter().find(|g| g.regrow).filter(|_| !regrow_seen)?;
+        g.tiers.iter().copied().max().map(|t| (t, true))
+    }
+
     pub fn upcoming(&self) -> Option<&Round> {
         self.rounds.get(self.round as usize - 1)
     }
@@ -1320,6 +1341,17 @@ mod tests {
         b.distance = distance;
         g.bloons.push(b);
         id
+    }
+
+    #[test]
+    fn new_bloon_cards() {
+        let g = Game::new();
+        assert_eq!(g.new_bloon(1), Some((BloonTier::Red, false)));
+        assert_eq!(g.new_bloon(2), None);
+        assert_eq!(g.new_bloon(3), Some((BloonTier::Orange, false)));
+        assert_eq!(g.new_bloon(27), Some((BloonTier::Black, false)));
+        assert_eq!(g.new_bloon(40), Some((BloonTier::Green, true)));   // first regrow bloons
+        assert_eq!(g.new_bloon(50), Some((BloonTier::Ceramic, false)));
     }
 
     #[test]

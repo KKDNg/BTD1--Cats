@@ -116,6 +116,16 @@ impl CatGame {
         }
     }
 
+    /// The bloon round `n` brings in for the first time: tier, +16 for
+    /// regrow, or -1 if none.
+    #[func]
+    fn new_bloon(&self, n: i64) -> i64 {
+        match self.game.new_bloon(n as u32) {
+            Some((t, regrow)) => t as i64 + if regrow { 16 } else { 0 },
+            None => -1,
+        }
+    }
+
     /// Pre-round comment for round `n` (empty if none).
     #[func]
     fn round_comment(&self, n: i64) -> GString {
