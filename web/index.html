@@ -1044,11 +1044,13 @@ function drawBar() {
   const rUp = LEFT_ROWS.round + LEFT_ROWS.number;
   txt("Upcoming", RAIL_L - 8, rowMid(rUp, LEFT_ROWS.upcoming) + 4, 12, "#5F5E5A", "right");
   const up = floats(G.upcoming());
-  // each bloon and its count take LEFT_ROWS.bloon rows; a round with more
-  // bloons than fit shares out the rows that are left
-  const top = rUp + LEFT_ROWS.upcoming, n = Math.max(1, up.length / 2);
-  const er = Math.min(LEFT_ROWS.bloon, (railRows() - top) / n), ep = er * rowH(), br = Math.min(13, ep * 0.33);
-  for (let i = 0; i < up.length; i += 2) {
+  // each bloon and its count take LEFT_ROWS.bloon rows; when a round has
+  // more bloons than fit, the last slot shows "..." instead
+  const top = rUp + LEFT_ROWS.upcoming, er = LEFT_ROWS.bloon, slots = Math.floor((railRows() - top) / er);
+  let shown = up.length / 2;
+  if (shown > slots) { shown = slots - 1; txt("...", RAIL_L - 12, rowMid(top + shown * er, er) + 6, 20, "#5F5E5A", "right", 700); }
+  const ep = er * rowH(), br = Math.min(13, ep * 0.33);
+  for (let i = 0; i < shown * 2; i += 2) {
     const y = rowMid(top + (i / 2) * er, er);
     // right-aligned: the count against the panel's right edge, the bloon
     // just left of it; the count shrinks to fit the narrow rail

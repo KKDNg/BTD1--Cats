@@ -1727,14 +1727,18 @@ func _draw_bar() -> void:
 	var r_up: float = LEFT_ROWS["round"] + LEFT_ROWS["number"]
 	_text(Vector2(0, _row_mid(r_up, LEFT_ROWS["upcoming"]) + 4.0), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 8.0)
 	var up: PackedInt32Array = game.upcoming()
-	# each bloon and its count take LEFT_ROWS["bloon"] rows; a round with
-	# more bloons than fit shares out the rows that are left
+	# each bloon and its count take LEFT_ROWS["bloon"] rows; when a round
+	# has more bloons than fit, the last slot shows "..." instead
 	var top: float = r_up + LEFT_ROWS["upcoming"]
-	var n := maxi(1, up.size() / 2)
-	var er := minf(float(LEFT_ROWS["bloon"]), (_rail_rows() - top) / n)
+	var er: float = LEFT_ROWS["bloon"]
+	var slots := int((_rail_rows() - top) / er)
+	var shown := up.size() / 2
+	if shown > slots:
+		shown = slots - 1
+		_text(Vector2(0, _row_mid(top + shown * er, er) + 6.0), "...", 20, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 12.0)
 	var ep := er * _row_h()
 	var br := minf(13.0, ep * 0.33)
-	for i in range(0, up.size(), 2):
+	for i in range(0, shown * 2, 2):
 		var y := _row_mid(top + (i / 2) * er, er)
 		var t: int = up[i] % 16
 		# right-aligned: the count against the panel's right edge, the bloon
