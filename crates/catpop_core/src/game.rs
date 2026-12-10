@@ -406,6 +406,9 @@ impl Game {
             }
             let target = *Targeting::ALL.get(n.get(5).copied().unwrap_or(0) as usize)?;
             let kind = *CatKind::ALL.get(n[0] as usize)?;
+            if !CatKind::SHOP.contains(&kind) {
+                return None;   // a cat that's no longer in the game
+            }
             let at = GridPos::new(n[1], n[2]);
             let (p1, p2) = (n[3], n[4]);
             let ok = (0..=3).contains(&p1) && (0..=3).contains(&p2) && p1.min(p2) <= 2;

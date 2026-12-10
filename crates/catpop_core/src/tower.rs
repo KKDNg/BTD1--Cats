@@ -43,6 +43,9 @@ impl CatKind {
         CatKind::Yarn,
         CatKind::Whip,
     ];
+    /// The cats on sale. The Yarn Ball Cat and Whip Cat were taken out of
+    /// the game (10 Dec 2026); their rules are kept so they can come back.
+    pub const SHOP: [CatKind; 6] = [CatKind::Dart, CatKind::Tack, CatKind::Ice, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
 
     fn from_name(s: &str) -> Option<Self> {
         Some(match s {

@@ -40,6 +40,7 @@ const TARGET_NAMES := ["First", "Last", "Close", "Strong"]
 const SNIPER := 5
 const YARN := 6
 const WHIP := 7
+const SHOP_COUNT := 6   # Dart to Sniper; the Yarn Ball and Whip Cats were taken out
 const STRIP_MAX := 46.0   # tallest the note strip under the map gets
 const WHOLE_MAP := 50.0   # a range this big means "anywhere": no range circle
 const GOOSE_WHITE := Color("#FAFAF7")
@@ -801,7 +802,7 @@ func _draw_menu() -> void:
 	_text(Vector2(0, 70), "Bloons TD 1 Clone", 36, INK, HORIZONTAL_ALIGNMENT_CENTER, W)
 	_text(Vector2(0, 92), "Cats vs. bloons  ·  Easy  ·  50 rounds", 13, Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, W)
 	# a row of cats, bobbing gently
-	var faces := [0, 2, 4, 6, 7]
+	var faces := [0, 1, 2, 3, 4]
 	for i in faces.size():
 		var bob := sin(menu_t * 3.0 + i * 1.3) * 2.0
 		_draw_cat_face(Vector2(cx - 112 + i * 56, 124 + bob), 0.95, faces[i], "")
@@ -858,10 +859,10 @@ func _draw_howto() -> void:
 		[4, "Pick a cat from the shop on the right, then tap the grass"],
 		[-1, "to place it (or drag it there)."],
 		[2, "Tap a cat to upgrade it, change who it aims at, or sell it."],
-		[6, "Put cats inside a Yarn Ball Cat's circle to boost them."],
+		[5, "The Sniper Cookie hits bloons anywhere on the map."],
 		[3, "Press the green button to send the next round. Press it"],
 		[-1, "again during a round to speed up, all the way to 16x."],
-		[7, "Popping bloons earns money. Survive all 50 rounds to win!"],
+		[1, "Popping bloons earns money. Survive all 50 rounds to win!"],
 	]
 	var y := r.position.y + 76
 	for t in tips:
@@ -1745,10 +1746,10 @@ func _draw_bar() -> void:
 	hits.append([sr, "settings", null])
 	# cat shop: 2 columns under the buttons; cards shrink to fit more rows
 	var cw := (rw - 6.0) / 2.0
-	var rows := (KIND_NAMES.size() + 1) / 2
-	var row_h := minf(86.0, (H - 130.0 - 2.0) / rows)
+	var rows := (SHOP_COUNT + 1) / 2
+	var row_h := (H - 130.0 - 2.0) / rows   # the cards share out the rail's height
 	var f := (row_h - 6.0) / 80.0
-	for k in KIND_NAMES.size():
+	for k in SHOP_COUNT:
 		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), 130 + (k / 2) * row_h), Vector2(cw, row_h - 6.0))
 		var afford: bool = game.money() >= game.cat_cost(k)
 		var sel := placing == k

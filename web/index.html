@@ -38,6 +38,7 @@ const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534A
 const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0","#F2C98A","#EEEDFE","#F5E9D3"];
 const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8",
               "#D4537E","#C4733B","#5B8DB8","#D99A45"];   // ..., Rainbow, Ceramic, Fish Blimp, Dino Nugget
+const SHOP_COUNT = 6;   // Dart to Sniper; the Yarn Ball and Whip Cats were taken out
 const SNIPER = 5, YARN = 6, WHIP = 7, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
 const fullName = k => k === SNIPER ? "Sniper Cookie" : k === YARN ? "Yarn Ball Cat" : `${KIND_NAMES[k]} Cat`;
 const RAINBOW_TIER = 9, CERAMIC_TIER = 10, FISH_TIER = 11, NUGGET_TIER = 12, NUGGET_HITS = 700;
@@ -1060,9 +1061,9 @@ function drawBar() {
   const sr = [rx + bw + 8, 74, bw, 48]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + 24, 11); hits.push([sr, "settings"]);
   const cw = (rw - 6) / 2;
   // cards shrink to fit more rows
-  const rows = Math.ceil(KIND_NAMES.length / 2), rowH = Math.min(86, (H - 130 - 2) / rows), f = (rowH - 6) / 80;
+  const rows = Math.ceil(SHOP_COUNT / 2), rowH = (H - 130 - 2) / rows, f = (rowH - 6) / 80;   // the cards share out the rail's height
   const cfs = Math.round(13 * Math.max(f, 0.85));
-  for (let k = 0; k < KIND_NAMES.length; k++) {
+  for (let k = 0; k < SHOP_COUNT; k++) {
     const r = [rx + (k % 2) * (cw + 6), 130 + Math.floor(k / 2) * rowH, cw, rowH - 6], afford = G.money() >= G.cat_cost(k), sel = placing === k;
     box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
     catFace(r[0] + cw / 2, r[1] + 28 * f, 0.95 * f, k, "");
@@ -1192,7 +1193,7 @@ function drawMenu(route) {
   txt("Bloons TD 1 Clone", cx + 2, 72, 36, "rgba(0,0,0,0.12)", "center", 700);
   txt("Bloons TD 1 Clone", cx, 70, 36, INK, "center", 700);
   txt("Cats vs. bloons  ·  Easy  ·  50 rounds", cx, 92, 13, "#888780", "center");
-  [0, 2, 4, 6, 7].forEach((k, i) => catFace(cx - 112 + i * 56, 124 + Math.sin(menuT * 3 + i * 1.3) * 2, 0.95, k, ""));   // a row of cats, bobbing gently
+  [0, 1, 2, 3, 4].forEach((k, i) => catFace(cx - 112 + i * 56, 124 + Math.sin(menuT * 3 + i * 1.3) * 2, 0.95, k, ""));   // a row of cats, bobbing gently
   let y = 160;
   for (const row of rows) {
     const bw = (260 - 10 * (row.length - 1)) / row.length;
@@ -1221,10 +1222,10 @@ function drawHowto() {
     [4, "Pick a cat from the shop on the right, then tap the grass"],
     [-1, "to place it (or drag it there)."],
     [2, "Tap a cat to upgrade it, change who it aims at, or sell it."],
-    [6, "Put cats inside a Yarn Ball Cat's circle to boost them."],
+    [5, "The Sniper Cookie hits bloons anywhere on the map."],
     [3, "Press the green button to send the next round. Press it"],
     [-1, "again during a round to speed up, all the way to 16x."],
-    [7, "Popping bloons earns money. Survive all 50 rounds to win!"],
+    [1, "Popping bloons earns money. Survive all 50 rounds to win!"],
   ];
   let y = r[1] + 76;
   for (const [k, t] of tips) {

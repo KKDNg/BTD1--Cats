@@ -36,7 +36,7 @@ fn boss_weight() -> f32 {
     *V.get_or_init(|| env_or("BOT_BOSS", BOSS_WEIGHT))
 }
 
-const KINDS: [CatKind; 6] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper, CatKind::Whip];
+const KINDS: [CatKind; 5] = [CatKind::Dart, CatKind::Tack, CatKind::Bomb, CatKind::Super, CatKind::Sniper];
 
 /// How the bot did in one round.
 #[derive(Debug, Clone)]
