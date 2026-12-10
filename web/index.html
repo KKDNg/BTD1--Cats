@@ -1027,12 +1027,21 @@ function drawNote() {
   if (!said) return;
   const {y: top, w, h} = strip("#D3D1C7");
   ctx.save(); ctx.beginPath(); ctx.rect(mapOX, top, w - 8, h); ctx.clip();
-  // long comments shrink a little to stay on one line
+  // a comment too long for one line goes onto two, split at the space
+  // nearest the middle; only if that still doesn't fit does it shrink
   const line = `“${said}”`, room = w - 20;
   ctx.font = "500 13px system-ui, sans-serif";
-  const tw = ctx.measureText(line).width;
-  const size = tw > room ? Math.max(10, Math.floor(13 * room / tw)) : 13;
-  txt(line, mapOX + 10, top + h / 2 + 4.5, size, INK, "left", 500); ctx.restore();
+  let lines = [line];
+  if (ctx.measureText(line).width > room) {
+    let cut = -1;
+    for (let i = 0; i < line.length; i++) if (line[i] === " " && (cut < 0 || Math.abs(i - line.length / 2) < Math.abs(cut - line.length / 2))) cut = i;
+    lines = [line.slice(0, cut), line.slice(cut + 1)];
+  }
+  const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+  const size = widest > room ? Math.max(9, Math.floor(13 * room / widest)) : 13, gap = size + 3;
+  const y0 = top + h / 2 + size * 0.35 - gap * (lines.length - 1) / 2;
+  lines.forEach((l, i) => txt(l, mapOX + 10, y0 + i * gap, size, INK, "left", 500));
+  ctx.restore();
 }
 
 function drawBar() {

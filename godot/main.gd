@@ -1875,13 +1875,26 @@ func _draw_note() -> void:
 		return
 	var r := _strip(Color("#D3D1C7"))
 	var line := "“%s”" % said
-	# long comments shrink a little to stay on one line
+	# a comment too long for one line goes onto two, split at the space
+	# nearest the middle; only if that still doesn't fit does it shrink
 	var room := r.size.x - 20.0
 	var size := 13
-	var wdt := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	if wdt > room:
-		size = maxi(10, int(floor(13.0 * room / wdt)))
-	_text(Vector2(r.position.x + 10.0, r.position.y + r.size.y / 2.0 + 4.5), line, size, INK, HORIZONTAL_ALIGNMENT_LEFT, room)
+	var lines: Array[String] = [line]
+	if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
+		var cut := -1
+		for i in line.length():
+			if line[i] == " " and (cut < 0 or absi(i - line.length() / 2) < absi(cut - line.length() / 2)):
+				cut = i
+		lines = [line.substr(0, cut), line.substr(cut + 1)]
+	var widest := 0.0
+	for l in lines:
+		widest = maxf(widest, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	if widest > room:
+		size = maxi(9, int(floor(13.0 * room / widest)))
+	var gap := size + 3.0
+	var y0 := r.position.y + r.size.y / 2.0 + size * 0.35 - gap * (lines.size() - 1) / 2.0
+	for i in lines.size():
+		_text(Vector2(r.position.x + 10.0, y0 + i * gap), lines[i], size, INK, HORIZONTAL_ALIGNMENT_LEFT, room)
 
 
 func _strip(border: Color) -> Rect2:
