@@ -1031,16 +1031,18 @@ function drawBar() {
   line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
   const rw = RIGHT_W - 8, lx = SAFE_L;
   const lw = LEFT_W - 4;   // room for the left rail's contents
-  txt("Upcoming", RAIL_L - 8, 96, 12, "#5F5E5A", "right");
+  txt("Upcoming", RAIL_L - 8, 72, 12, "#5F5E5A", "right");
   const up = floats(G.upcoming());
   // rounds with many groups (the rainbow round has 7) squeeze to fit
-  const n = Math.max(1, up.length / 2), step = Math.min(54, (H - 128 - 6) / n);
-  const br = Math.min(11, step * 0.32);
-  let y = 128 - (14 - br);
+  // the list starts right under "Upcoming" and uses the whole rail, so the
+  // bloons and counts can be as big as the round allows
+  const top = 80, n = Math.max(1, up.length / 2), step = Math.min(54, (H - top - 4) / n);
+  const br = Math.min(12, step * 0.4);
+  let y = top + step / 2;
   for (let i = 0; i < up.length; i += 2) {
     // right-aligned: the count against the panel's right edge, the bloon
     // just left of it; the count shrinks to fit the narrow rail
-    const label = "×" + up[i+1]; let fs = Math.floor(Math.min(17, step * 0.45));
+    const label = "×" + up[i+1]; let fs = Math.floor(Math.min(18, step * 0.6));
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
     while (fs > 9 && ctx.measureText(label).width > lw - 26) { fs--; ctx.font = `700 ${fs}px system-ui, sans-serif`; }
     const tw = ctx.measureText(label).width;

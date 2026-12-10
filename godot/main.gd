@@ -1699,19 +1699,22 @@ func _draw_bar() -> void:
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE_L
 	var lw := LEFT_W - 4.0   # room for the left rail's contents
-	_text(Vector2(0, 96), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 8.0)
+	_text(Vector2(0, 72), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 8.0)
 	var up: PackedInt32Array = game.upcoming()
 	# rounds with many groups (the rainbow round has 7) squeeze to fit
 	var n := maxi(1, up.size() / 2)
-	var step := minf(54.0, (H - 128.0 - 6.0) / n)
-	var br := minf(11.0, step * 0.32)
-	var y := 128.0 - (14.0 - br)
+	# the list starts right under "Upcoming" and uses the whole rail, so the
+	# bloons and counts can be as big as the round allows
+	var top := 80.0
+	var step := minf(54.0, (H - top - 4.0) / n)
+	var br := minf(12.0, step * 0.4)
+	var y := top + step / 2.0
 	for i in range(0, up.size(), 2):
 		var t: int = up[i] % 16
 		# right-aligned: the count against the panel's right edge, the bloon
 		# just left of it; the count shrinks to fit the narrow rail
 		var label := "×%d" % up[i + 1]
-		var fs := int(minf(17.0, step * 0.45))
+		var fs := int(minf(18.0, step * 0.6))
 		while fs > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > lw - 26.0:
 			fs -= 1
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
