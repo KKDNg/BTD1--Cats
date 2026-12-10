@@ -817,7 +817,7 @@ func _draw_menu() -> void:
 	if save_round > 0:
 		rows.append([["Continue  (Round %02d)" % save_round, "continue", true]])
 	rows.append([["New game", "new_game", save_round == 0]])
-	rows.append([["How to play", "howto", false], ["Settings", "settings", false]])
+	rows.append([["Settings", "settings", false]])
 	if desktop and not OS.has_feature("web"):
 		rows.append([["Quit", "exit", false]])
 	var card := Rect2(Vector2(cx - 170, 22), Vector2(340, 160 + rows.size() * 52 + 8 - 22))   # the card fits its buttons
@@ -825,7 +825,7 @@ func _draw_menu() -> void:
 	_box(card, Color(1, 1, 1, 0.96), Color("#D3D1C7"), 2.0)
 	_text(Vector2(0, 72), "Bloons TD 1 Clone", 36, Color(0, 0, 0, 0.12), HORIZONTAL_ALIGNMENT_CENTER, W + 4)
 	_text(Vector2(0, 70), "Bloons TD 1 Clone", 36, INK, HORIZONTAL_ALIGNMENT_CENTER, W)
-	_text(Vector2(0, 92), "Cats vs. bloons  ·  Easy  ·  50 rounds", 13, Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, W)
+	_text(Vector2(0, 92), "Cats vs. Bloons", 13, Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, W)
 	# a row of cats, bobbing gently
 	var faces := [0, 1, 2, 3, 4]
 	for i in faces.size():
