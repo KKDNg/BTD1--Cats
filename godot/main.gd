@@ -1809,9 +1809,9 @@ func _draw_placing() -> void:
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), Color(col, 0.5))
 		draw_rect(Rect2(cp(Vector2(t)), Vector2(2, 2) * CELL_PX * map_scale), col, false, 2.0)
 		_draw_cat_face(centre, map_scale, placing, "")
-	var msg := "Drag the %s onto a green spot" % _full_name(placing)
+	var msg := "Drag the %s Onto a Green Spot" % _full_name(placing)
 	if desktop:
-		msg = "Place the %s on a green spot · right-click or Esc to cancel" % _full_name(placing)
+		msg = "Place the %s on a Green Spot · Right-Click or Esc to Cancel" % _full_name(placing)
 	# the hint lives in the strip under the map
 	var br := _strip(Color("#0F6E56"))
 	_text(Vector2(br.position.x + 10.0, br.position.y + br.size.y / 2.0 + 4.5), msg, 13, Color("#085041"))
@@ -1953,10 +1953,10 @@ func _draw_round() -> void:
 		var base := 34.0 * s + 14.0 + 80.0
 		var card := Rect2(Vector2(centre.x - cw / 2.0, pos.y - 14.0), Vector2(cw, base + (112.0 if nb >= 0 else 0.0)))
 		_box(card, Color(1, 1, 1, 0.92 * card_a), Color(GREEN, card_a), 2.0)
-		var sub := cleared if cleared != "" else "Get your cats ready"
+		var sub := cleared if cleared != "" else "Get Your Cats Ready"
 		var bot := card.position.y + base
 		_text(Vector2(card.position.x, bot - 40), sub, 15, Color(Color("#085041"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
-		_text(Vector2(card.position.x, bot - 16), "Press ▶ to start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(Vector2(card.position.x, bot - 16), "Press ▶ to Start", 13, Color(Color("#5F5E5A"), card_a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		if nb >= 0:
 			_draw_new_bloon(Vector2(card.position.x, bot), cw, nb % 16, nb >= 16, card_a)
 	var a := 1.0
@@ -2013,7 +2013,7 @@ func _draw_new_bloon(at: Vector2, cw: float, tier: int, regrow: bool, a: float) 
 	var x := at.x
 	var y := at.y
 	draw_line(Vector2(x + 14, y + 2), Vector2(x + cw - 14, y + 2), Color(Color("#D3D1C7"), a), 1.0)
-	_text(Vector2(x + 14, y + 20), "New Bloon!", 12, Color(GREEN, a))
+	_text(Vector2(x, y + 20), "New Bloon!", 12, Color(GREEN, a), HORIZONTAL_ALIGNMENT_CENTER, cw)
 	_draw_bloon(Vector2(x + 36, y + 56), 17.0, tier, false, regrow)
 	var nx := x + 70.0
 	var nm: String = ("Regrow Bloons" if regrow else TIER_NAMES[tier])
@@ -2025,7 +2025,7 @@ func _draw_new_bloon(at: Vector2, cw: float, tier: int, regrow: bool, a: float) 
 	_text(Vector2(nx, y + 80), "Pops Into", 12, Color(Color("#5F5E5A"), a))
 	var inside: Array = NB_INSIDE[tier]
 	if inside.is_empty():
-		_text(Vector2(nx + 64, y + 80), "Nothing: Gone!", 12, Color(INK, a))
+		_text(Vector2(nx + 64, y + 80), "Nothing", 12, Color(INK, a))
 	for i in inside.size():
 		_draw_bloon(Vector2(nx + 70 + i * 17, y + 75), 6.5, inside[i], false, regrow)
 	var note: String = NB_REGROW_NOTE if regrow else NB_NOTE[tier]
