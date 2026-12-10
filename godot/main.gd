@@ -40,6 +40,12 @@ const TARGET_NAMES := ["First", "Last", "Close", "Strong"]
 const SNIPER := 5
 const YARN := 6
 const WHIP := 7
+# The side rails sit on the same grid as the map: one row is one map cell
+# tall, starting level with the map's top edge. Each part of a rail takes
+# a whole number of rows; change these to re-lay the rails.
+const LEFT_ROWS := {"round": 1, "number": 1, "upcoming": 1, "bloon": 2}   # "bloon": rows per upcoming bloon and its count
+const RIGHT_ROWS := {"money": 1, "lives": 1, "buttons": 2, "cats": 5}    # "cats": rows per row of two shop cards
+var show_grid := false   # G on a keyboard shows the rows, numbered
 const SHOP_COUNT := 6   # Dart to Sniper; the Yarn Ball and Whip Cats were taken out
 const STRIP_MAX := 46.0   # tallest the note strip under the map gets
 const WHOLE_MAP := 50.0   # a range this big means "anywhere": no range circle
@@ -424,6 +430,23 @@ func _autosave() -> void:
 		last_saved = "over"
 
 
+func _row_h() -> float:
+	return CELL_PX * map_scale
+
+
+func _row_y(r: float) -> float:
+	# top of rail row r (rows can be fractional)
+	return map_origin.y + r * _row_h()
+
+
+func _row_mid(r: float, rows := 1.0) -> float:
+	return _row_y(r) + rows * _row_h() / 2.0
+
+
+func _rail_rows() -> int:
+	return int((H - map_origin.y) / _row_h())
+
+
 func _layout() -> void:
 	if OS.has_feature("mobile"):
 		# keep clear of a camera cut-out, unless the letterbox already does
@@ -554,6 +577,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_press(event.position)
 		else:
 			_release(event.position)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_G:
+		show_grid = not show_grid
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_cancel_place()
 		selected = 0
@@ -1699,71 +1724,91 @@ func _draw_bar() -> void:
 	# upcoming bloons, one column (left rail)
 	var lx := SAFE_L
 	var lw := LEFT_W - 4.0   # room for the left rail's contents
-	_text(Vector2(0, 72), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 8.0)
+	var r_up: float = LEFT_ROWS["round"] + LEFT_ROWS["number"]
+	_text(Vector2(0, _row_mid(r_up, LEFT_ROWS["upcoming"]) + 4.0), "Upcoming", 12, Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_RIGHT, RAIL_L - 8.0)
 	var up: PackedInt32Array = game.upcoming()
-	# rounds with many groups (the rainbow round has 7) squeeze to fit
+	# each bloon and its count take LEFT_ROWS["bloon"] rows; a round with
+	# more bloons than fit shares out the rows that are left
+	var top: float = r_up + LEFT_ROWS["upcoming"]
 	var n := maxi(1, up.size() / 2)
-	# the list starts right under "Upcoming" and uses the whole rail, so the
-	# bloons and counts can be as big as the round allows
-	var top := 80.0
-	var step := minf(54.0, (H - top - 4.0) / n)
-	var br := minf(12.0, step * 0.4)
-	var y := top + step / 2.0
+	var er := minf(float(LEFT_ROWS["bloon"]), (_rail_rows() - top) / n)
+	var ep := er * _row_h()
+	var br := minf(13.0, ep * 0.33)
 	for i in range(0, up.size(), 2):
+		var y := _row_mid(top + (i / 2) * er, er)
 		var t: int = up[i] % 16
 		# right-aligned: the count against the panel's right edge, the bloon
 		# just left of it; the count shrinks to fit the narrow rail
 		var label := "×%d" % up[i + 1]
-		var fs := int(minf(18.0, step * 0.6))
+		var fs := int(minf(18.0, ep * 0.45))
 		while fs > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > lw - 26.0:
 			fs -= 1
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		_draw_bloon(Vector2(RAIL_L - 8.0 - tw - 4.0 - br, y), br * (0.5 if t >= FISH_TIER else 1.0), t, false, up[i] >= 16)   # +16 = regrow
 		_text(Vector2(RAIL_L - 8.0 - tw, y + fs * 0.4), label, fs, Color("#444441"))
-		y += step
-	# money and lives, stacked (right rail)
+	# money and lives, stacked (right rail), each on its own rows
 	var rx := W - RAIL_R + 8.0
-	draw_circle(Vector2(rx + 12, 22), 10.0, Color("#FAC775"))
-	draw_arc(Vector2(rx + 12, 22), 10.0, 0, TAU, 20, Color("#854F0B"), 2.0)
-	draw_arc(Vector2(rx + 12, 22), 5.0, 0, TAU, 16, Color("#854F0B"), 1.5)
-	_text(Vector2(rx + 26, 30), _fmt(game.money()), _fit(_fmt(game.money()), 20, rw - 26), Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 26)
-	_heart(Vector2(rx + 12, 52), 10.0)
-	_text(Vector2(rx + 26, 61), str(game.lives()), _fit(str(game.lives()), 20, rw - 26), Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 26)
+	var my := _row_mid(0, RIGHT_ROWS["money"])
+	draw_circle(Vector2(rx + 12, my), 8.5, Color("#FAC775"))
+	draw_arc(Vector2(rx + 12, my), 8.5, 0, TAU, 20, Color("#854F0B"), 2.0)
+	draw_arc(Vector2(rx + 12, my), 4.2, 0, TAU, 16, Color("#854F0B"), 1.5)
+	_text(Vector2(rx + 26, my + 7), _fmt(game.money()), _fit(_fmt(game.money()), 19, rw - 26), Color("#633806"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 26)
+	var ly := _row_mid(RIGHT_ROWS["money"], RIGHT_ROWS["lives"])
+	_heart(Vector2(rx + 12, ly - 2), 9.0)
+	_text(Vector2(rx + 26, ly + 7), str(game.lives()), _fit(str(game.lives()), 19, rw - 26), Color("#791F1F"), HORIZONTAL_ALIGNMENT_RIGHT, rw - 26)
 	# start/fast-forward and settings, side by side
+	var r_btn: float = RIGHT_ROWS["money"] + RIGHT_ROWS["lives"]
 	var bw := (rw - 8.0) / 2.0
-	var pr := Rect2(Vector2(rx, 74), Vector2(bw, 48))
+	var bh: float = RIGHT_ROWS["buttons"] * _row_h() - 4.0
+	var pr := Rect2(Vector2(rx, _row_y(r_btn) + 2.0), Vector2(bw, bh))
 	var idle: bool = game.phase() == 0
 	_box(pr, Color("#0F6E56") if speed > 1 else GREEN)
 	var pc := pr.get_center()
+	var ar := minf(1.0, bh / 40.0)   # arrows shrink with a short button
 	if idle:
-		draw_colored_polygon(PackedVector2Array([pc + Vector2(-8, -11), pc + Vector2(11, 0), pc + Vector2(-8, 11)]), Color.WHITE)
+		draw_colored_polygon(PackedVector2Array([pc + Vector2(-8, -11) * ar, pc + Vector2(11, 0) * ar, pc + Vector2(-8, 11) * ar]), Color.WHITE)
 	else:
 		for o in [-9.0, 2.0]:
-			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -9), pc + Vector2(o + 9, 0), pc + Vector2(o, 9)]), Color.WHITE)
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(o, -9) * ar, pc + Vector2(o + 9, 0) * ar, pc + Vector2(o, 9) * ar]), Color.WHITE)
 	if speed > 1 or not idle:
-		_text(pr.position + Vector2(0, 45), "%dx" % speed, 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
+		_text(Vector2(pr.position.x, pr.end.y - 3), "%dx" % speed, 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw)
 	hits.append([pr, "play", null])
-	var sr := Rect2(Vector2(rx + bw + 8.0, 74), Vector2(bw, 48))
+	var sr := Rect2(Vector2(rx + bw + 8.0, pr.position.y), Vector2(bw, bh))
 	_box(sr, Color.WHITE, Color("#B4B2A9"))
-	_cog(sr.get_center(), 11.0)
+	_cog(sr.get_center(), 11.0 * ar)
 	hits.append([sr, "settings", null])
-	# cat shop: 2 columns under the buttons; cards shrink to fit more rows
+	# cat shop: 2 columns under the buttons; each row of cards takes
+	# RIGHT_ROWS["cats"] rows
+	var r_shop: float = r_btn + RIGHT_ROWS["buttons"]
 	var cw := (rw - 6.0) / 2.0
-	var rows := (SHOP_COUNT + 1) / 2
-	var row_h := (H - 130.0 - 2.0) / rows   # the cards share out the rail's height
-	var f := (row_h - 6.0) / 80.0
+	var ch: float = RIGHT_ROWS["cats"] * _row_h() - 6.0
+	var f := ch / 80.0
 	for k in SHOP_COUNT:
-		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), 130 + (k / 2) * row_h), Vector2(cw, row_h - 6.0))
+		var r := Rect2(Vector2(rx + (k % 2) * (cw + 6.0), _row_y(r_shop + (k / 2) * RIGHT_ROWS["cats"]) + 3.0), Vector2(cw, ch))
 		var afford: bool = game.money() >= game.cat_cost(k)
 		var sel := placing == k
 		_box(r, Color("#E1F5EE") if sel else Color.WHITE, GREEN if sel else Color("#D3D1C7"), 3.0 if sel else 1.0)
-		_draw_cat_face(r.position + Vector2(cw / 2.0, 28 * f), 0.95 * f, k, "")
+		_draw_cat_face(r.position + Vector2(cw / 2.0, 28 * f), 0.95 * minf(f, 1.15), k, "")
 		if not afford:
 			draw_rect(r.grow(-1), Color(1, 1, 1, 0.55))
-		var card_fs := int(round(13.0 * maxf(f, 0.85)))
+		var card_fs := int(round(13.0 * clampf(f, 0.85, 1.15)))
 		_text(r.position + Vector2(0, 59 * f), KIND_NAMES[k], card_fs, INK if afford else Color("#888780"), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		_text(r.position + Vector2(0, 59 * f + card_fs + 1), _fmt(game.cat_cost(k)), card_fs, Color("#3B6D11") if afford else Color("#5F5E5A"), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		hits.append([r, "shop", k])
+	if show_grid:
+		_draw_grid()
+
+
+func _draw_grid() -> void:
+	# the rows the rails are laid out on, numbered (press G to hide)
+	var c := Color(0.85, 0.2, 0.3, 0.5)
+	for r in _rail_rows() + 1:
+		var y := _row_y(r)
+		draw_line(Vector2(0, y), Vector2(RAIL_L, y), c, 1.0)
+		draw_line(Vector2(W - RAIL_R, y), Vector2(W, y), c, 1.0)
+		if r < _rail_rows():
+			_text(Vector2(2, y + _row_h() * 0.7), str(r + 1), 8, c)
+			_text(Vector2(W - RAIL_R + 1, y + _row_h() * 0.7), str(r + 1), 8, c)
 
 
 func _draw_round() -> void:
@@ -1794,7 +1839,8 @@ func _draw_round() -> void:
 	var rwid := font.get_string_size("Round", HORIZONTAL_ALIGNMENT_LEFT, -1, rs).x
 	var rx_c := pos.x + box_w / 2.0 - rwid / 2.0
 	var rx_r := RAIL_L - 8.0 - rwid
-	_text(Vector2(lerpf(rx_c, rx_r, e), pos.y + 13.0 * s), "Round", rs, Color(Color("#5F5E5A"), a))
+	var round_y := lerpf(box_c.y + 13.0 * s, _row_mid(0, LEFT_ROWS["round"]) + 4.0, e)   # lands on its row
+	_text(Vector2(lerpf(rx_c, rx_r, e), round_y), "Round", rs, Color(Color("#5F5E5A"), a))
 	# "01 / 80": centred on the card; right-aligned once it settles in the
 	# left panel.
 	var F := int(round(16.0 * s))
@@ -1806,7 +1852,7 @@ func _draw_round() -> void:
 	var wc := font.get_string_size(pc, HORIZONTAL_ALIGNMENT_LEFT, -1, F).x
 	var mid := pos.x + box_w / 2.0
 	var start := mid - (wa + g + wb + g + wc) / 2.0
-	var ny := pos.y + 36.0 * s
+	var ny := lerpf(box_c.y + 36.0 * s, _row_mid(LEFT_ROWS["round"], LEFT_ROWS["number"]) + 6.0, e)   # lands on its row
 	var xa := lerpf(start, RAIL_L - 8.0 - (wa + g + wb + g + wc), e)
 	var xb := xa + wa + g
 	var xc := xb + wb + g

@@ -38,6 +38,14 @@ const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534A
 const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0","#F2C98A","#EEEDFE","#F5E9D3"];
 const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8",
               "#D4537E","#C4733B","#5B8DB8","#D99A45"];   // ..., Rainbow, Ceramic, Fish Blimp, Dino Nugget
+// The side rails sit on the same grid as the map: one row is one map cell
+// tall, starting level with the map's top edge. Each part of a rail takes a
+// whole number of rows; change these to re-lay the rails.
+const LEFT_ROWS = {round: 1, number: 1, upcoming: 1, bloon: 2};   // bloon: rows per upcoming bloon and its count
+const RIGHT_ROWS = {money: 1, lives: 1, buttons: 2, cats: 5};    // cats: rows per row of two shop cards
+let showGrid = false;   // G on a keyboard shows the rows, numbered
+const rowH = () => CELL * mapScale, rowY = r => mapOY + r * rowH(), rowMid = (r, n = 1) => rowY(r) + n * rowH() / 2;
+const railRows = () => Math.floor((H - mapOY) / rowH());
 const SHOP_COUNT = 6;   // Dart to Sniper; the Yarn Ball and Whip Cats were taken out
 const SNIPER = 5, YARN = 6, WHIP = 7, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
 const fullName = k => k === SNIPER ? "Sniper Cookie" : k === YARN ? "Yarn Ball Cat" : `${KIND_NAMES[k]} Cat`;
@@ -113,7 +121,8 @@ async function boot() {
   cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; press(p); });
   cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
   cv.addEventListener("pointercancel", cancelPlace);
-  addEventListener("keydown", e => { if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; showHowto = false; } });
+  addEventListener("keydown", e => { if (e.key === "g" || e.key === "G") showGrid = !showGrid;
+    if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; showHowto = false; } });
   let last = performance.now(), acc = 0;
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -990,14 +999,15 @@ function drawRound() {
   // "Round" is centred on the card and right-aligned in the left panel
   ctx.font = `600 ${Math.round(12 * s)}px system-ui, sans-serif`;
   const rwid = ctx.measureText("Round").width;
-  txt("Round", bx + (RAIL_L / 2 - 8 - rwid / 2) * e, py + 13 * s, Math.round(12 * s), "#5F5E5A", "center");
+  const cardY = cy - 34 * s - 14;   // where the block sits on the card
+  txt("Round", bx + (RAIL_L / 2 - 8 - rwid / 2) * e, (cardY + 13 * s) * (1 - e) + (rowMid(0, LEFT_ROWS.round) + 4) * e, Math.round(12 * s), "#5F5E5A", "center");   // lands on its row
   // "01 / 80": centred on the card; right-aligned once it settles in the
   // left panel.
   const F = Math.round(16 * s), a = String(G.round()).padStart(2, "0"), b = "/", c = String(G.total_rounds());
   ctx.font = `700 ${F}px system-ui, sans-serif`;
   const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width, wc = ctx.measureText(c).width, g = ctx.measureText(" ").width;
   const start = bx - (wa + g + wb + g + wc) / 2;
-  const right = RAIL_L - 8 - (wa + g + wb + g + wc), x0 = start + (right - start) * e, y = py + 36 * s;
+  const right = RAIL_L - 8 - (wa + g + wb + g + wc), x0 = start + (right - start) * e, y = (cardY + 36 * s) * (1 - e) + (rowMid(LEFT_ROWS.round, LEFT_ROWS.number) + 6) * e;   // lands on its row
   txt(a, x0, y, F, INK, "left", 700);
   txt(b, x0 + wa + g, y, F, INK, "left", 700);
   txt(c, x0 + wa + g + wb + g, y, F, INK, "left", 700);
@@ -1031,48 +1041,57 @@ function drawBar() {
   line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
   const rw = RIGHT_W - 8, lx = SAFE_L;
   const lw = LEFT_W - 4;   // room for the left rail's contents
-  txt("Upcoming", RAIL_L - 8, 72, 12, "#5F5E5A", "right");
+  const rUp = LEFT_ROWS.round + LEFT_ROWS.number;
+  txt("Upcoming", RAIL_L - 8, rowMid(rUp, LEFT_ROWS.upcoming) + 4, 12, "#5F5E5A", "right");
   const up = floats(G.upcoming());
-  // rounds with many groups (the rainbow round has 7) squeeze to fit
-  // the list starts right under "Upcoming" and uses the whole rail, so the
-  // bloons and counts can be as big as the round allows
-  const top = 80, n = Math.max(1, up.length / 2), step = Math.min(54, (H - top - 4) / n);
-  const br = Math.min(12, step * 0.4);
-  let y = top + step / 2;
+  // each bloon and its count take LEFT_ROWS.bloon rows; a round with more
+  // bloons than fit shares out the rows that are left
+  const top = rUp + LEFT_ROWS.upcoming, n = Math.max(1, up.length / 2);
+  const er = Math.min(LEFT_ROWS.bloon, (railRows() - top) / n), ep = er * rowH(), br = Math.min(13, ep * 0.33);
   for (let i = 0; i < up.length; i += 2) {
+    const y = rowMid(top + (i / 2) * er, er);
     // right-aligned: the count against the panel's right edge, the bloon
     // just left of it; the count shrinks to fit the narrow rail
-    const label = "×" + up[i+1]; let fs = Math.floor(Math.min(18, step * 0.6));
+    const label = "×" + up[i+1]; let fs = Math.floor(Math.min(18, ep * 0.45));
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
     while (fs > 9 && ctx.measureText(label).width > lw - 26) { fs--; ctx.font = `700 ${fs}px system-ui, sans-serif`; }
     const tw = ctx.measureText(label).width;
     bloon(RAIL_L - 8 - tw - 4 - br, y, br * (up[i] % 16 >= FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
-    txt(label, RAIL_L - 8, y + fs * 0.4, fs, "#444441", "right", 700); y += step;
+    txt(label, RAIL_L - 8, y + fs * 0.4, fs, "#444441", "right", 700);
   }
-  const rx = W - RAIL_R + 8;
-  ell(rx + 12, 22, 10, 10, "#FAC775", "#854F0B", 2); ell(rx + 12, 22, 5, 5, null, "#854F0B", 1.5);
-  txt(fmt(G.money()), rx + rw, 30, fit(fmt(G.money()), 20, rw - 26), "#633806", "right", 700);
-  heart(rx + 12, 52, 10); txt(String(G.lives()), rx + rw, 61, fit(String(G.lives()), 20, rw - 26), "#791F1F", "right", 700);
-  const bw = (rw - 8) / 2, pr = [rx, 74, bw, 48], idle = G.phase() === 0;
+  // money and lives, stacked (right rail), each on its own rows
+  const rx = W - RAIL_R + 8, my = rowMid(0, RIGHT_ROWS.money), ly = rowMid(RIGHT_ROWS.money, RIGHT_ROWS.lives);
+  ell(rx + 12, my, 8.5, 8.5, "#FAC775", "#854F0B", 2); ell(rx + 12, my, 4.2, 4.2, null, "#854F0B", 1.5);
+  txt(fmt(G.money()), rx + rw, my + 7, fit(fmt(G.money()), 19, rw - 26), "#633806", "right", 700);
+  heart(rx + 12, ly - 2, 9); txt(String(G.lives()), rx + rw, ly + 7, fit(String(G.lives()), 19, rw - 26), "#791F1F", "right", 700);
+  // start/fast-forward and settings, side by side
+  const rBtn = RIGHT_ROWS.money + RIGHT_ROWS.lives, bw = (rw - 8) / 2, bh = RIGHT_ROWS.buttons * rowH() - 4;
+  const pr = [rx, rowY(rBtn) + 2, bw, bh], idle = G.phase() === 0, ar = Math.min(1, bh / 40);   // arrows shrink with a short button
   box(...pr, speed > 1 ? "#0F6E56" : GREEN, null, 1, 12);
-  const pcx = pr[0] + bw / 2, pcy = pr[1] + 24;
-  if (idle) poly([[pcx - 8, pcy - 11], [pcx + 11, pcy], [pcx - 8, pcy + 11]], "#fff");
-  else { for (const o of [-9, 2]) poly([[pcx + o, pcy - 9], [pcx + o + 9, pcy], [pcx + o, pcy + 9]], "#fff"); }
-  if (speed > 1 || !idle) txt(`${speed}x`, pcx, pr[1] + 45, 10, "#fff", "center");
+  const pcx = pr[0] + bw / 2, pcy = pr[1] + bh / 2;
+  if (idle) poly([[pcx - 8 * ar, pcy - 11 * ar], [pcx + 11 * ar, pcy], [pcx - 8 * ar, pcy + 11 * ar]], "#fff");
+  else { for (const o of [-9, 2]) poly([[pcx + o * ar, pcy - 9 * ar], [pcx + (o + 9) * ar, pcy], [pcx + o * ar, pcy + 9 * ar]], "#fff"); }
+  if (speed > 1 || !idle) txt(`${speed}x`, pcx, pr[1] + bh - 3, 10, "#fff", "center");
   hits.push([pr, "play"]);
-  const sr = [rx + bw + 8, 74, bw, 48]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + 24, 11); hits.push([sr, "settings"]);
-  const cw = (rw - 6) / 2;
-  // cards shrink to fit more rows
-  const rows = Math.ceil(SHOP_COUNT / 2), rowH = (H - 130 - 2) / rows, f = (rowH - 6) / 80;   // the cards share out the rail's height
-  const cfs = Math.round(13 * Math.max(f, 0.85));
+  const sr = [rx + bw + 8, pr[1], bw, bh]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + bh / 2, 11 * ar); hits.push([sr, "settings"]);
+  // cat shop: 2 columns under the buttons; each row of cards takes RIGHT_ROWS.cats rows
+  const rShop = rBtn + RIGHT_ROWS.buttons, cw = (rw - 6) / 2, ch = RIGHT_ROWS.cats * rowH() - 6, f = ch / 80;
+  const cfs = Math.round(13 * Math.max(0.85, Math.min(f, 1.15)));
   for (let k = 0; k < SHOP_COUNT; k++) {
-    const r = [rx + (k % 2) * (cw + 6), 130 + Math.floor(k / 2) * rowH, cw, rowH - 6], afford = G.money() >= G.cat_cost(k), sel = placing === k;
+    const r = [rx + (k % 2) * (cw + 6), rowY(rShop + Math.floor(k / 2) * RIGHT_ROWS.cats) + 3, cw, ch], afford = G.money() >= G.cat_cost(k), sel = placing === k;
     box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
-    catFace(r[0] + cw / 2, r[1] + 28 * f, 0.95 * f, k, "");
+    catFace(r[0] + cw / 2, r[1] + 28 * f, 0.95 * Math.min(f, 1.15), k, "");
     if (!afford) box(r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, "rgba(255,255,255,0.55)", null, 1, 9);
     txt(KIND_NAMES[k], r[0] + cw / 2, r[1] + 59 * f, cfs, afford ? INK : "#888780", "center", 700);
     txt(fmt(G.cat_cost(k)), r[0] + cw / 2, r[1] + 59 * f + cfs + 1, cfs, afford ? "#3B6D11" : "#5F5E5A", "center", 600);
     hits.push([r, "shop", k]);
+  }
+  if (showGrid) {   // the rows the rails are laid out on, numbered (press G to hide)
+    const c = "rgba(217,51,77,0.5)";
+    for (let r = 0; r <= railRows(); r++) {
+      const y = rowY(r); line(0, y, RAIL_L, y, c, 1); line(W - RAIL_R, y, W, y, c, 1);
+      if (r < railRows()) { txt(String(r + 1), 2, y + rowH() * 0.7, 8, c, "left"); txt(String(r + 1), W - RAIL_R + 1, y + rowH() * 0.7, 8, c, "left"); }
+    }
   }
 }
 function heart(x, y, r) { ell(x - r * 0.45, y - r * 0.2, r * 0.55, r * 0.55, "#E24B4A"); ell(x + r * 0.45, y - r * 0.2, r * 0.55, r * 0.55, "#E24B4A"); poly([[x - r, y], [x + r, y], [x, y + r]], "#E24B4A"); }
