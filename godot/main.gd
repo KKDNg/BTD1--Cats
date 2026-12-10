@@ -90,7 +90,7 @@ var sound_on := true
 var music_on := true
 var banner := ""
 var banner_t := 0.0
-var cleared := ""                  # "Round 3 cleared  +100", shown on the round card
+var cleared := ""                  # "Round 3 Cleared  +100", shown on the round card
 var round_t := 0.0                 # 0 = round card in the centre, 1 = up in the left rail
 var card_up := true                # centre round card; the first tap anywhere sends it to the rail
 var drag_left_button := false      # the drag went off the shop button at some point
@@ -530,7 +530,7 @@ func _handle_events() -> void:
 			"round_started":
 				pass
 			"round_cleared":
-				cleared = "Round %d cleared  +%d" % [e["round"], e["bonus"]]
+				cleared = "Round %d Cleared  +%d" % [e["round"], e["bonus"]]
 				card_up = true
 			"attacked":
 				var id: int = e["cat"]
@@ -929,7 +929,7 @@ func _draw_best() -> void:
 	var dark := Color("#085041")
 	_text(Vector2(x, y + 36), "Best Runs", 24, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
 	if won:
-		_text(Vector2(x, y + 58), "Round %d cleared!" % game.total_rounds(), 15, dark, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(Vector2(x, y + 58), "Round %d Cleared!" % game.total_rounds(), 15, dark, HORIZONTAL_ALIGNMENT_CENTER, cw)
 	elif rows > 0:
 		_text(Vector2(x, y + 58), "Most Lives Left, Then Most Money", 13, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
 	var ry := y + 68.0
