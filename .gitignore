@@ -6,3 +6,6 @@
 .godot/
 *.import
 export_presets.cfg
+
+# Godot keeps a temporary copy of the game library while the editor has it open
+godot/bin/~*
