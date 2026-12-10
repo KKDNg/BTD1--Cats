@@ -122,15 +122,17 @@ pub fn all_stats() -> Vec<CatStats> {
         .collect()
 }
 
-/// BTD1 ice rule: a frozen bloon can only be popped by a Bomb Cat's blast.
-/// Darts, tacks/fur spikes and stars bounce off the ice.
+/// Which attacks can pop a frozen bloon: Bomb Cat blasts, and the Dart and
+/// Tack Cats' darts and spikes (changed 10 Dec 2026 so the Ice Cat helps the
+/// cats around it instead of shielding bloons from them). Stars still
+/// bounce off the ice, and the Sniper Cookie needs Choc-Chip Rounds.
 pub fn can_pop_frozen(kind: CatKind) -> bool {
-    kind == CatKind::Bomb
+    matches!(kind, CatKind::Bomb | CatKind::Dart | CatKind::Tack)
 }
 
 /// Can this cat's attack affect this bloon right now?
 ///
-/// - Frozen bloons: only Bomb Cat blasts crack the ice.
+/// - Frozen bloons: Bomb, Dart and Tack Cats pop them; others bounce off.
 /// - Black bloons: immune to Bomb Cat blasts.
 /// - White bloons: immune to the Ice Cat's freeze.
 ///
@@ -238,10 +240,13 @@ mod tests {
         assert!(can_hit(CatKind::Bomb, Indigo, true));
         assert!(!can_hit(CatKind::Ice, White, false));
         assert!(can_hit(CatKind::Ice, Black, false));
-        assert!(!can_hit(CatKind::Dart, Red, true));
+        assert!(can_hit(CatKind::Dart, Red, true));
+        assert!(can_hit(CatKind::Tack, Red, true));
+        assert!(!can_hit(CatKind::Super, Red, true));
         assert!(can_hit(CatKind::Dart, Red, false));
-        // A frozen Black bloon is untouchable until it thaws.
-        assert!(CatKind::ALL.iter().filter(|k| **k != CatKind::Ice).all(|k| !can_hit(*k, Black, true)));
+        // A frozen Black bloon: darts and spikes still pop it, bombs don't.
+        assert!(can_hit(CatKind::Dart, Black, true));
+        assert!(!can_hit(CatKind::Bomb, Black, true));
     }
 
     #[test]
