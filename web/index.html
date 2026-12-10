@@ -1326,7 +1326,7 @@ function drawBest() {
       txt("$" + fmt(money), x + cw - 22, top + 18, 16, col, "right", 700);
     });
     ry += rows * RH;
-  } else { txt("Win a game to see your best runs here", cx, ry + 16, 14, "#5F5E5A", "center", 500); ry += 30; }
+  } else { txt("Win a game to see your best runs here.", cx, ry + 16, 14, "#5F5E5A", "center", 500); ry += 30; }
   const by = ry + 14, btn = (bx, w, label, a, main) => {
     const r = [bx, by, w, 40], hot = inRect(r, mouse);
     box(...r, main ? (hot ? "#178A62" : GREEN) : (hot ? "#F1EFE8" : "#fff"), main ? "#0F6E56" : GREEN, 2, 10);

@@ -949,7 +949,7 @@ func _draw_best() -> void:
 			_text(Vector2(x, top + 18), "$" + _fmt(run[1]), 16, col, HORIZONTAL_ALIGNMENT_RIGHT, cw - 22)
 		ry += rows * rh
 	else:
-		_text(Vector2(x, ry + 16), "Win a game to see your best runs here", 14, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_text(Vector2(x, ry + 16), "Win a game to see your best runs here.", 14, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
 		ry += 30.0
 	var by := ry + 14.0
 	var buttons := [[c.x - 126, "Play Again", "restart", true], [c.x + 6, "Main Menu", "menu", false]] if won else [[c.x - 60, "Back", "close_best", false]]
