@@ -137,7 +137,7 @@ func _make_sounds() -> void:
 		ph += TAU * lerpf(900.0, 180.0, minf(1.0, t / 0.06)) / RATE
 		pop.append(rng.randf_range(-1, 1) * exp(-t / 0.010) * 0.9 + sin(ph) * exp(-t / 0.028) * 0.55)
 	sfx_pop = _wav(pop)
-	sfx_shop = [_snd_dart(), _snd_tack(), _snd_ice(), _snd_bomb(), _snd_super(), _snd_crunch(), _snd_purr(), _snd_whip()]
+	sfx_shop = [_snd_dart(), _snd_tack(), _snd_ice(), _snd_bomb(), _snd_super(), _snd_rifle(), _snd_purr(), _snd_whip()]
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
@@ -278,12 +278,26 @@ func _snd_super() -> AudioStreamWAV:
 	return _norm(d)
 
 
-func _snd_crunch() -> AudioStreamWAV:
-	# three crunchy bites, for the cookie
-	var d := _buf(0.16)
-	for i in d.size():
+func _snd_rifle() -> AudioStreamWAV:
+	# one rifle shot, for the Sniper Cookie: a sharp crack, a punchy thump,
+	# and the bang rolling away as an echo
+	var dry := _buf(0.6)
+	var y := 0.0
+	var ph := 0.0
+	for i in dry.size():
 		var t := float(i) / RATE
-		d[i] = _rnd() * exp(-fmod(t, 0.05) / 0.008)
+		var x := _rnd()
+		y += _lp(1800) * (x - y)
+		ph += TAU * (140 - 70 * minf(1.0, t / 0.08)) / RATE
+		dry[i] = x * exp(-t / 0.003) * 1.5 + y * 3 * exp(-t / 0.05) + sin(ph) * exp(-t / 0.06) * 0.9
+	var d := _buf(0.6)
+	var e1 := int(0.11 * RATE)
+	var e2 := int(0.24 * RATE)
+	var lo := 0.0
+	for i in d.size():
+		var echo := (dry[i - e1] * 0.35 if i >= e1 else 0.0) + (dry[i - e2] * 0.15 if i >= e2 else 0.0)
+		lo += _lp(900) * (echo - lo)   # echoes come back duller
+		d[i] = tanh((dry[i] + lo) * 2)
 	return _norm(d)
 
 
@@ -1474,10 +1488,7 @@ func _draw_projectiles() -> void:
 				draw_polyline(pts, Color("#FAC775", 1.0 - f), 2.6 * map_scale)
 				draw_polyline(pts, Color(1, 1, 1, 1.0 - f), 1.0 * map_scale)
 			4:
-				# Sniper Cookie tracer: from the cookie (dx, dy) to the bloon
-				var f: float = p[i + 5]
-				draw_line(cp(dir), pos, Color(1.0, 0.95, 0.7, 0.9 * (1.0 - f)), 2.0)
-				draw_circle(pos, 4.0 * map_scale * (1.0 - f), Color(1.0, 0.85, 0.4, 0.8))
+				pass   # the Sniper Cookie's shot is instant and unseen, like BTD's sniper: just the muzzle flash and the pop
 			3:
 				# a cannonball bomb with a fizzing fuse, flying straight like BTD's
 				draw_circle(pos, 6.0 * map_scale, INK)
