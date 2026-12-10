@@ -79,6 +79,13 @@ var show_howto := false            # the "How to play" panel on the main menu
 var save_round := 0                # round the saved game resumes at, or 0 = no save
 var last_saved := ""
 const SAVE_PATH := "user://save.txt"
+# Best runs: this device's top 5 wins, most lives left first, then most
+# money left. Kept apart from the saved game, one "lives,money" per line.
+const BEST_PATH := "user://best.txt"
+const BEST_MAX := 5
+var show_best := false
+var best_runs: Array = []          # [lives, money] pairs, best first
+var best_new := -1                 # row of the run just won (-1: none, BEST_MAX: missed the list)
 var sound_on := true
 var music_on := true
 var banner := ""
@@ -390,7 +397,7 @@ func _play_pop(tier: int) -> void:
 
 func _hover_shop(p: Vector2) -> void:
 	var k := -1
-	if not in_menu and not show_settings:
+	if not in_menu and not show_settings and not show_best:
 		for h in hits:
 			if h[1] == "shop" and h[0].has_point(p):
 				k = h[2]
@@ -403,6 +410,39 @@ func _hover_shop(p: Vector2) -> void:
 # ================================================================== saving
 # The game saves itself between rounds. Quitting mid-round resumes at the
 # start of that round, like BTD.
+
+static func _by_best(a: Array, b: Array) -> bool:
+	return a[0] > b[0] or (a[0] == b[0] and a[1] > b[1])
+
+
+func _read_best() -> Array:
+	var runs: Array = []
+	if FileAccess.file_exists(BEST_PATH):
+		for ln in FileAccess.get_file_as_string(BEST_PATH).split("\n", false):
+			var p := ln.split(",")
+			if p.size() >= 2 and p[0].is_valid_int() and p[1].is_valid_int():
+				runs.append([int(p[0]), int(p[1])])
+	runs.sort_custom(_by_best)
+	return runs.slice(0, BEST_MAX)
+
+
+func _add_best(lives: int, money: int) -> void:
+	var run := [lives, money]
+	var runs := _read_best()
+	runs.append(run)
+	runs.sort_custom(_by_best)
+	best_runs = runs.slice(0, BEST_MAX)
+	best_new = BEST_MAX
+	for i in best_runs.size():
+		if is_same(best_runs[i], run):
+			best_new = i
+	if best_new == BEST_MAX:
+		best_runs.append(run)   # shown under the list, highlighted, but not kept
+	var f := FileAccess.open(BEST_PATH, FileAccess.WRITE)
+	if f:
+		for r in runs.slice(0, BEST_MAX):
+			f.store_line("%d,%d" % [r[0], r[1]])
+
 
 func _check_save() -> void:
 	save_round = 0
@@ -526,8 +566,10 @@ func _handle_events() -> void:
 			"honk":
 				mood[int(e["cat"])] = ["honk", 0.8]
 			"won":
-				banner = "You won! All %d rounds cleared" % game.total_rounds()
-				banner_t = 999.0
+				_add_best(game.lives(), game.money())
+				show_best = true
+				_cancel_place()
+				selected = 0
 			"lost":
 				banner = "Out of lives"
 				banner_t = 999.0
@@ -584,6 +626,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		selected = 0
 		show_settings = false
 		show_howto = false
+		if in_menu:
+			show_best = false
 
 
 func _cancel_place() -> void:
@@ -610,7 +654,7 @@ func _press(p: Vector2) -> void:
 	card_up = false
 	# Pressing a shop cat starts a drag; everything else acts on press.
 	for h in hits:
-		if h[0].has_point(p) and h[1] == "shop" and not show_settings and not in_menu:
+		if h[0].has_point(p) and h[1] == "shop" and not show_settings and not in_menu and not show_best:
 			if game.money() >= game.cat_cost(h[2]) and game.phase() < 2:
 				selected = 0
 				placing = h[2]
@@ -749,6 +793,18 @@ func _do(action: String, arg) -> void:
 			in_menu = false
 		"exit":
 			get_tree().quit()
+		"best":
+			best_runs = _read_best()
+			best_new = -1
+			show_best = true
+		"close_best":
+			show_best = false
+		"menu":
+			_autosave()
+			game.reset()
+			_reset_ui()
+			_check_save()
+			in_menu = true
 		"close_card":
 			selected = 0
 		"upgrade":
@@ -763,6 +819,8 @@ func _do(action: String, arg) -> void:
 
 
 func _reset_ui() -> void:
+	show_best = false
+	best_new = -1
 	placing = -1
 	selected = 0
 	show_settings = false
@@ -789,6 +847,8 @@ func _draw() -> void:
 			_draw_settings()
 		elif show_howto:
 			_draw_howto()
+		elif show_best:
+			_draw_best()
 		return
 	_draw_cats()
 	_draw_effects(true)
@@ -801,6 +861,8 @@ func _draw() -> void:
 	_draw_round()
 	if selected != 0:
 		_draw_card()
+	if show_best:
+		_draw_best()
 	if show_settings:
 		_draw_settings()
 
@@ -817,7 +879,7 @@ func _draw_menu() -> void:
 	if save_round > 0:
 		rows.append([["Continue  (Round %02d)" % save_round, "continue", true]])
 	rows.append([["New game", "new_game", save_round == 0]])
-	rows.append([["Settings", "settings", false]])
+	rows.append([["Best runs", "best", false], ["Settings", "settings", false]])
 	if desktop and not OS.has_feature("web"):
 		rows.append([["Quit", "exit", false]])
 	var card := Rect2(Vector2(cx - 170, 22), Vector2(340, 160 + rows.size() * 52 + 8 - 22))   # the card fits its buttons
@@ -837,7 +899,7 @@ func _draw_menu() -> void:
 		for j in row.size():
 			var b: Array = row[j]
 			var r := Rect2(Vector2(cx - 130 + j * (bw + 10), y), Vector2(bw, 42))
-			var hot := r.has_point(pointer) and not show_settings and not show_howto
+			var hot := r.has_point(pointer) and not show_settings and not show_howto and not show_best
 			var fill := GREEN if b[2] else Color.WHITE
 			if hot:
 				fill = fill.darkened(0.08) if b[2] else Color("#F1EFE8")
@@ -845,6 +907,60 @@ func _draw_menu() -> void:
 			_text(r.position + Vector2(0, 27), b[0], 16, Color.WHITE if b[2] else INK, HORIZONTAL_ALIGNMENT_CENTER, bw)
 			hits.push_front([r, b[1], null])
 		y += 52
+
+
+func _draw_best() -> void:
+	# Best runs, drawn like the round card: after a win it sits on the map
+	# with the new run highlighted; from the main menu it lists the top 5.
+	var won := not in_menu
+	var rows := best_runs.size()
+	var rh := 27.0
+	var cw := 300.0
+	var ch := 68.0 + (20.0 + rows * rh if rows > 0 else 30.0) + 66.0
+	var c := map_origin + map_px * map_scale / 2.0 if won else Vector2(W / 2.0, H / 2.0)
+	var card := Rect2(Vector2(c.x - cw / 2.0, maxf(6.0, c.y - ch / 2.0)), Vector2(cw, ch))
+	var x := card.position.x
+	var y := card.position.y
+	hits.push_front([Rect2(0, 0, W, H), "noop", null])   # nothing under the card takes taps
+	if in_menu:
+		draw_rect(Rect2(0, 0, W, H), Color(0.17, 0.17, 0.16, 0.35))
+	_box(card, Color(1, 1, 1, 1.0 if in_menu else 0.95), GREEN, 2.0)
+	var grey := Color("#5F5E5A")
+	var dark := Color("#085041")
+	_text(Vector2(x, y + 36), "Best runs", 24, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	if won:
+		_text(Vector2(x, y + 58), "Round %d cleared!" % game.total_rounds(), 15, dark, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	elif rows > 0:
+		_text(Vector2(x, y + 58), "Most lives left, then most money", 13, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	var ry := y + 68.0
+	if rows > 0:
+		_text(Vector2(x + 22, ry + 12), "#", 12, grey)
+		_text(Vector2(x, ry + 12), "Lives", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 168)
+		_text(Vector2(x, ry + 12), "Money", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, cw - 22)
+		ry += 20.0
+		for i in rows:
+			var run: Array = best_runs[i]
+			var top := ry + i * rh
+			var col := dark if i == best_new else INK
+			if i == best_new:
+				_box(Rect2(Vector2(x + 12, top), Vector2(cw - 24, rh - 2)), Color("#E1F5EE"), GREEN, 1.5)
+			_text(Vector2(x + 22, top + 18), str(i + 1) if i < BEST_MAX else "–", 16, col)
+			_text(Vector2(x, top + 18), _fmt(run[0]), 16, col, HORIZONTAL_ALIGNMENT_RIGHT, 168)
+			_text(Vector2(x, top + 18), "$" + _fmt(run[1]), 16, col, HORIZONTAL_ALIGNMENT_RIGHT, cw - 22)
+		ry += rows * rh
+	else:
+		_text(Vector2(x, ry + 16), "Win a game to see your best runs here", 14, grey, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		ry += 30.0
+	var by := ry + 14.0
+	var buttons := [[c.x - 126, "Play again", "restart", true], [c.x + 6, "Main menu", "menu", false]] if won else [[c.x - 60, "Back", "close_best", false]]
+	for b in buttons:
+		var r := Rect2(Vector2(b[0], by), Vector2(120, 40))
+		var fill := GREEN if b[3] else Color.WHITE
+		if r.has_point(pointer):
+			fill = fill.darkened(0.08) if b[3] else Color("#F1EFE8")
+		_box(r, fill, Color("#0F6E56") if b[3] else GREEN, 2.0)
+		_text(r.position + Vector2(0, 26), b[1], 16, Color.WHITE if b[3] else dark, HORIZONTAL_ALIGNMENT_CENTER, 120)
+		hits.push_front([r, b[2], null])
 
 
 func _draw_menu_parade() -> void:

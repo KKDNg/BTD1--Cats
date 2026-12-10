@@ -85,6 +85,22 @@ function loadText(t) {
   new Uint8Array(mem.buffer, G.text_in(b.length), b.length).set(b);
   return G.load_save(b.length) === 1;
 }
+// Best runs: this device's top 5 wins, most lives left first, then most
+// money left. Kept apart from the saved game.
+const BEST_KEY = "bloons-td-1-clone-best", BEST_MAX = 5;
+let showBest = false, bestRuns = [], bestNew = -1;   // bestNew: the row of the run just won (-1: none, BEST_MAX: missed the list)
+const byBest = (a, b) => b[0] - a[0] || b[1] - a[1];
+function readBest() {
+  try { const a = JSON.parse(localStorage.getItem(BEST_KEY) || "[]");
+    return Array.isArray(a) ? a.filter(r => Array.isArray(r) && r.length >= 2).map(r => [r[0] | 0, r[1] | 0]).sort(byBest).slice(0, BEST_MAX) : []; }
+  catch (e) { return []; }
+}
+function addBest(lives, money) {
+  const run = [lives, money], runs = readBest(); runs.push(run); runs.sort(byBest);
+  bestRuns = runs.slice(0, BEST_MAX); bestNew = bestRuns.indexOf(run); if (bestNew < 0) bestNew = BEST_MAX;
+  if (bestNew === BEST_MAX) bestRuns.push(run);   // shown under the list, highlighted, but not kept
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(runs.slice(0, BEST_MAX))); } catch (e) {}
+}
 function checkSave() {
   saveRound = 0;
   const t = readSave();
@@ -97,7 +113,7 @@ function autosave() {
   if (ph === 0) { const t = text(G.save_text()); if (t !== lastSaved) { writeSave(t); lastSaved = t; } }
   else if (ph >= 2 && lastSaved !== "over") { writeSave(""); lastSaved = "over"; }
 }
-function resetUi() { placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
+function resetUi() { showBest = false; bestNew = -1; placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
 function text(n) { return new TextDecoder().decode(new Uint8Array(mem.buffer, G.bytes_ptr(), n)); }
 
 async function boot() {
@@ -122,7 +138,7 @@ async function boot() {
   cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
   cv.addEventListener("pointercancel", cancelPlace);
   addEventListener("keydown", e => { if (e.key === "g" || e.key === "G") showGrid = !showGrid;
-    if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; showHowto = false; } });
+    if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; showHowto = false; if (inMenu) showBest = false; } });
   let last = performance.now(), acc = 0;
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -187,7 +203,7 @@ function handleEvents() {
     else if (t === 14) effects.push(["splat", a * CELL, b * CELL, 1.2 * CELL, 0, 4, "#C0281E"]);
     else if (t === 5) effects.push(["frost", a * CELL, b * CELL, c * CELL, 0, 0.45, "#B5D4F4"]);
     else if (t === 6) effects.push(["blast", a * CELL, b * CELL, c * CELL, 0, 0.35, "#EF9F27"]);
-    else if (t === 8) { banner = `You won! All ${G.total_rounds()} rounds cleared`; bannerT = 999; }
+    else if (t === 8) { addBest(G.lives(), G.money()); showBest = true; placing = -1; selected = 0; }
     else if (t === 10) effects.push(["hiss", a * CELL, b * CELL, c * CELL, 0, 0.4, "#E24B4A"]);
     else if (t === 11) mood[a] = ["honk", 0.8];
     else if (t === 9) { banner = "Out of lives"; bannerT = 999; }
@@ -213,7 +229,7 @@ const inRect = (r, p) => p.x >= r[0] && p.y >= r[1] && p.x <= r[0] + r[2] && p.y
 function press(p) {
   cardUp = false;
   // Pressing a shop cat starts a drag; everything else acts on press.
-  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings && !inMenu) {
+  for (const h of hits) if (inRect(h[0], p) && h[1] === "shop" && !showSettings && !inMenu && !showBest) {
     if (G.money() >= G.cat_cost(h[2]) && G.phase() < 2) { selected = 0; placing = h[2]; dragging = true; dragFrom = h[2]; dragLeft = false; }
     return;
   }
@@ -275,6 +291,9 @@ function act(a, arg) {
     case "quit": autosave(); resetUi(); checkSave(); inMenu = true; break;
     case "continue": resetUi(); if (loadText(readSave())) { lastSaved = text(G.save_text()); speed = 1; inMenu = false; } else checkSave(); break;
     case "new_game": G.reset(); resetUi(); lastSaved = ""; speed = 1; inMenu = false; break;
+    case "best": bestRuns = readBest(); bestNew = -1; showBest = true; break;
+    case "close_best": showBest = false; break;
+    case "menu": autosave(); G.reset(); resetUi(); checkSave(); inMenu = true; break;
     case "close_card": selected = 0; break;
     case "upgrade": G.upgrade(selected, arg); break;
     case "target": { const t = G.cat_target(selected); if (t >= 0) G.set_target(selected, (t + arg + 4) % 4); break; }
@@ -566,7 +585,7 @@ function draw() {
   const route = floats(G.route()), cats = floats(G.cats());
   if (inMenu) { ctx.fillStyle = "#ABD27D"; ctx.fillRect(0, 0, W, H); }   // grass right to the edges
   drawMap(route);
-  if (inMenu) { drawMenu(route); if (showSettings) drawSettings(); else if (showHowto) drawHowto(); return; }
+  if (inMenu) { drawMenu(route); if (showSettings) drawSettings(); else if (showHowto) drawHowto(); else if (showBest) drawBest(); return; }
   drawCats(cats);
   const b = floats(G.bloons());
   // x, y, tier, flags (1 frozen, 2 regrow), hp, heading
@@ -574,6 +593,7 @@ function draw() {
   for (let i = 0; i < b.length; i += 6) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5], true);
   drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
   if (selected) drawCard(cats);
+  if (showBest) drawBest();
   if (showSettings) drawSettings();
 }
 
@@ -878,7 +898,7 @@ function playPop(tier) {
 }
 function hoverShop(p) {
   let k = -1;
-  if (!inMenu && !showSettings) for (const h of hits) if (h[1] === "shop" && inRect(h[0], p)) { k = h[2]; break; }
+  if (!inMenu && !showSettings && !showBest) for (const h of hits) if (h[1] === "shop" && inRect(h[0], p)) { k = h[2]; break; }
   if (k !== hoveredShop && k >= 0 && sfx) playSfx(sfx.shop[k], 1, 0.45);
   hoveredShop = k;
 }
@@ -1258,7 +1278,7 @@ function drawMenu(route) {
   const rows = [];
   if (saveRound > 0) rows.push([[`Continue  (Round ${String(saveRound).padStart(2, "0")})`, "continue", true]]);
   rows.push([["New game", "new_game", saveRound === 0]]);
-  rows.push([["Settings", "settings", false]]);
+  rows.push([["Best runs", "best", false], ["Settings", "settings", false]]);
   const ch = 160 + rows.length * 52 + 8 - 22;   // the card fits its buttons
   box(cx - 170, 27, 340, ch, "rgba(0,0,0,0.12)", null, 1, 18);
   box(cx - 170, 22, 340, ch, "rgba(255,255,255,0.96)", "#D3D1C7", 2, 18);
@@ -1271,13 +1291,49 @@ function drawMenu(route) {
     const bw = (260 - 10 * (row.length - 1)) / row.length;
     row.forEach(([label, a, main], j) => {
       const r = [cx - 130 + j * (bw + 10), y, bw, 42];
-      const hot = inRect(r, mouse) && !showSettings && !showHowto;
+      const hot = inRect(r, mouse) && !showSettings && !showHowto && !showBest;
       box(...r, main ? (hot ? "#178A62" : GREEN) : (hot ? "#F1EFE8" : "#fff"), main ? "#0F6E56" : "#B4B2A9", 2, 12);
       txt(label, r[0] + bw / 2, y + 27, 16, main ? "#fff" : INK, "center", 600);
       hits.unshift([r, a]);
     });
     y += 52;
   }
+}
+
+// Best runs, drawn like the round card: after a win it sits on the map with
+// the new run highlighted; from the main menu it lists this device's top 5.
+function drawBest() {
+  const won = !inMenu, rows = bestRuns.length, RH = 27;
+  const cw = 300, ch = 68 + (rows ? 20 + rows * RH : 30) + 66;
+  const cx = won ? mapOX + MW * mapScale / 2 : W / 2, cy = won ? mapOY + MH * mapScale / 2 : H / 2;
+  const x = cx - cw / 2, y = Math.max(6, cy - ch / 2);
+  hits.unshift([[0, 0, W, H], "noop"]);   // nothing under the card takes taps
+  if (inMenu) { ctx.fillStyle = "rgba(44,44,42,0.35)"; ctx.fillRect(0, 0, W, H); }
+  box(x, y, cw, ch, inMenu ? "#fff" : "rgba(255,255,255,0.95)", GREEN, 2, 12);
+  txt("Best runs", cx, y + 36, 24, "#5F5E5A", "center", 600);
+  txt(won ? `Round ${G.total_rounds()} cleared!` : rows ? "Most lives left, then most money" : "", cx, y + 58, won ? 15 : 13, won ? "#085041" : "#5F5E5A", "center", won ? 600 : 500);
+  let ry = y + 68;
+  if (rows) {
+    txt("#", x + 22, ry + 12, 12, "#5F5E5A", "left", 500);
+    txt("Lives", x + 168, ry + 12, 12, "#5F5E5A", "right", 500);
+    txt("Money", x + cw - 22, ry + 12, 12, "#5F5E5A", "right", 500);
+    ry += 20;
+    bestRuns.forEach(([lives, money], i) => {
+      const me = i === bestNew, top = ry + i * RH, col = me ? "#085041" : INK;
+      if (me) box(x + 12, top, cw - 24, RH - 2, "#E1F5EE", GREEN, 1.5, 6);
+      txt(i < BEST_MAX ? String(i + 1) : "–", x + 22, top + 18, 16, col, "left", 700);
+      txt(fmt(lives), x + 168, top + 18, 16, col, "right", 700);
+      txt("$" + fmt(money), x + cw - 22, top + 18, 16, col, "right", 700);
+    });
+    ry += rows * RH;
+  } else { txt("Win a game to see your best runs here", cx, ry + 16, 14, "#5F5E5A", "center", 500); ry += 30; }
+  const by = ry + 14, btn = (bx, w, label, a, main) => {
+    const r = [bx, by, w, 40], hot = inRect(r, mouse);
+    box(...r, main ? (hot ? "#178A62" : GREEN) : (hot ? "#F1EFE8" : "#fff"), main ? "#0F6E56" : GREEN, 2, 10);
+    txt(label, bx + w / 2, by + 26, 16, main ? "#fff" : "#085041", "center", 600); hits.unshift([r, a]);
+  };
+  if (won) { btn(cx - 126, 120, "Play again", "restart", true); btn(cx + 6, 120, "Main menu", "menu", false); }
+  else btn(cx - 60, 120, "Back", "close_best", false);
 }
 
 function drawHowto() {
