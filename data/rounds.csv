@@ -34,7 +34,7 @@ round,group,bloon,count,gap_s,delay_s
 29,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,32,0.46,0
 30,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,48,0.23,0
 31,1,White,45,0.75,0
-32,1,White,40,0.45,0
+32,1,Black/White,42,0.45,0
 33,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.44,0
 34,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.22,0
 35,1,Rainbow,20,0.72,0
