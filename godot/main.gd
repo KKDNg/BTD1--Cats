@@ -256,16 +256,25 @@ func _snd_bomb() -> AudioStreamWAV:
 
 
 func _snd_super() -> AudioStreamWAV:
-	# a heroic upward whoosh
-	var d := _buf(0.34)
-	var ph := 0.0
-	var y := 0.0
+	# a magical sparkle: a quick run of bright chimes up the scale, with a
+	# shimmer of glitter in the air
+	var notes := [1047.0, 1319.0, 1568.0, 2093.0, 2637.0, 3136.0]
+	var d := _buf(0.75)
+	var h := 0.0
 	for i in d.size():
 		var t := float(i) / RATE
-		ph += TAU * 260.0 * pow(5.0, minf(1.0, t / 0.3)) / RATE
-		y += _lp(1500 + 8000 * t) * (_rnd() - y)
-		var env := minf(1.0, t / 0.02) * minf(1.0, (0.34 - t) / 0.1)
-		d[i] = ((sin(ph) + 0.4 * sin(2 * ph) + 0.2 * sin(3 * ph)) * 0.7 + y * 1.2) * env
+		var x := _rnd()
+		var v := 0.0
+		for k in notes.size():
+			var u := t - k * 0.045
+			if u < 0:
+				continue
+			var f: float = notes[k]
+			v += (sin(TAU * f * u) + 0.3 * sin(TAU * f * 1.004 * u) + 0.5 * sin(TAU * 2.76 * f * u) * exp(-u / 0.05)) \
+				* minf(1.0, u / 0.002) * exp(-u / 0.18) * (1 - 0.08 * k)
+		h += _lp(6000) * (x - h)
+		v += (x - h) * sin(PI * minf(1.0, t / 0.55)) * (0.6 + 0.4 * sin(TAU * 18 * t)) * 0.25   # glitter
+		d[i] = v
 	return _norm(d)
 
 

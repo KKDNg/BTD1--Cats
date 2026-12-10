@@ -778,11 +778,20 @@ function makeShopSounds(R, make) {
     ph += TAU * (95 - 57 * Math.min(1, t / 0.35)) / R; y += lpA(500) * (rnd() - y); y2 += lpA(150) * (rnd() - y2);
     const v = Math.sin(ph) * Math.exp(-t / 0.22) + y * 3 * Math.exp(-t / 0.18) + y2 * 6 * Math.exp(-t / 0.3) + rnd() * Math.exp(-t / 0.008) * 0.6;
     d[i] = Math.tanh(v * 1.5); } norm(d); });
-  // 4 Super: a heroic upward whoosh
-  S[4] = make(0.34, d => { let ph = 0, y = 0; for (let i = 0; i < d.length; i++) { const t = i / R;
-    const f = 260 * Math.pow(5, Math.min(1, t / 0.3)); ph += TAU * f / R; y += lpA(1500 + 8000 * t) * (rnd() - y);
-    const env = Math.min(1, t / 0.02) * Math.min(1, (0.34 - t) / 0.1);
-    d[i] = ((Math.sin(ph) + 0.4 * Math.sin(2 * ph) + 0.2 * Math.sin(3 * ph)) * 0.7 + y * 1.2) * env; } norm(d); });
+  // 4 Super: a magical sparkle: a quick run of bright chimes up the scale,
+  // with a shimmer of glitter in the air
+  S[4] = make(0.75, d => {
+    const notes = [1047, 1319, 1568, 2093, 2637, 3136];
+    let h = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / R, x = rnd(); let v = 0;
+      notes.forEach((f, k) => { const u = t - k * 0.045; if (u < 0) return;
+        v += (Math.sin(TAU * f * u) + 0.3 * Math.sin(TAU * f * 1.004 * u) + 0.5 * Math.sin(TAU * 2.76 * f * u) * Math.exp(-u / 0.05))
+          * Math.min(1, u / 0.002) * Math.exp(-u / 0.18) * (1 - 0.08 * k); });
+      h += lpA(6000) * (x - h);
+      v += (x - h) * Math.sin(Math.PI * Math.min(1, t / 0.55)) * (0.6 + 0.4 * Math.sin(TAU * 18 * t)) * 0.25;   // glitter
+      d[i] = v; }
+    norm(d);
+  });
   // 5 Sniper Cookie: three crunchy bites
   S[5] = make(0.16, d => { for (let i = 0; i < d.length; i++) { const t = i / R; d[i] = rnd() * Math.exp(-(t % 0.05) / 0.008); } norm(d); });
   // 6 Yarn: a soft, rumbly purr
