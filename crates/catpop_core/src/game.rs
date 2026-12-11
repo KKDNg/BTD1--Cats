@@ -1350,7 +1350,7 @@ mod tests {
         assert_eq!(g.new_bloon(2), None);
         assert_eq!(g.new_bloon(3), Some((BloonTier::Orange, false)));
         assert_eq!(g.new_bloon(27), Some((BloonTier::Black, false)));
-        assert_eq!(g.new_bloon(40), Some((BloonTier::Green, true)));   // first regrow bloons
+        assert_eq!(g.new_bloon(40), Some((BloonTier::Blue, true)));   // first regrow bloons
         assert_eq!(g.new_bloon(50), Some((BloonTier::Ceramic, false)));
     }
 

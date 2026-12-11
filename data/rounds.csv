@@ -1,5 +1,7 @@
 # Synced from the "Rounds" tab of the BTD1 Reference sheet.
 # Bloon counts tuned by the balance bot (crates/catpop_bot) to BTD5 Medium round sizes.
+# Rounds 30-50 then made harder: bloons come up to 5x closer together by round 50,
+# and rounds 40-44 / 45-49 use bloons 1 / 2 layers tougher (no Ceramics before round 50).
 # One row per group of bloons. gap_s = time between bloons, delay_s = pause before the group.
 # "Black/Yellow" = the group takes turns; "Regrow Green" = heart-shaped Regrow bloons.
 round,group,bloon,count,gap_s,delay_s
@@ -32,28 +34,28 @@ round,group,bloon,count,gap_s,delay_s
 27,1,Black,35,0.79,0
 28,1,Black,33,0.47,0
 29,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,32,0.46,0
-30,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,48,0.23,0
-31,1,White,45,0.75,0
-32,1,Black/White,42,0.45,0
-33,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.44,0
-34,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.22,0
-35,1,Rainbow,20,0.72,0
-36,1,Rainbow,25,0.43,0
-37,1,Rainbow/White/Black/Violet,68,0.42,0
-38,1,Rainbow/White/Black/Violet/Indigo/Blue,132,0.21,0
-39,1,Black/Yellow,242,0.19,0
-40,1,Regrow Green,409,0.11,0
-41,1,Regrow Blue,233,0.19,0
-42,1,Regrow Violet/Indigo/Blue/Green,232,0.19,0
-43,1,Regrow Rainbow/White/Black/Violet,68,0.2,0
-44,1,Blue/Indigo,90,0.18,0
-44,2,White,55,0.18,4
-44,3,Blue/Indigo,90,0.18,4
-45,1,Red/Orange/Yellow,648,0.07,0
-46,1,Red/Orange/Yellow/Green/Blue/Indigo/Violet/Black/White,153,0.19,0
-46,2,Red/Orange/Yellow/Green/Blue/Indigo/Violet/Black/White,153,0.1,3
-47,1,Regrow Red/Orange/Yellow,861,0.05,0
-48,1,Red/Yellow/Green,1164,0.04,0
-49,1,Black,202,0.13,0
-49,2,Violet,304,0.06,0
-50,1,Ceramic,55,0.6,0
+30,1,Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,48,0.193,0
+31,1,White,45,0.543,0
+32,1,Black/White,42,0.286,0
+33,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.25,0
+34,1,White/Black/Violet/Indigo/Blue/Green/Yellow/Orange/Red,99,0.113,0
+35,1,Rainbow,20,0.336,0
+36,1,Rainbow,25,0.184,0
+37,1,Rainbow/White/Black/Violet,68,0.166,0
+38,1,Rainbow/White/Black/Violet/Indigo/Blue,132,0.077,0
+39,1,Black/Yellow,242,0.065,0
+40,1,Regrow Blue,409,0.036,0
+41,1,Regrow Indigo,233,0.058,0
+42,1,Regrow Black/Violet/Indigo/Blue,232,0.055,0
+43,1,Regrow Rainbow/White/Black,68,0.055,0
+44,1,Indigo/Violet,90,0.047,0
+44,2,Rainbow,55,0.047,4
+44,3,Indigo/Violet,90,0.047,4
+45,1,Yellow/Green/Blue,648,0.02,0
+46,1,Yellow/Green/Blue/Indigo/Violet/Black/White/Rainbow,153,0.045,0
+46,2,Yellow/Green/Blue/Indigo/Violet/Black/White/Rainbow,153,0.024,3
+47,1,Regrow Yellow/Green/Blue,861,0.02,0
+48,1,Yellow/Blue/Indigo,1164,0.02,0
+49,1,Rainbow,202,0.027,0
+49,2,White,304,0.02,0
+50,1,Ceramic,55,0.12,0
