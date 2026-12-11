@@ -159,6 +159,14 @@ func _make_sounds() -> void:
 		pop.append(rng.randf_range(-1, 1) * exp(-t / 0.010) * 0.9 + sin(ph) * exp(-t / 0.028) * 0.55)
 	sfx_pop = _wav(pop)
 	sfx_shop = [_snd_dart(), _snd_tack(), _snd_ice(), _snd_bomb(), _snd_super(), _snd_rifle(), _snd_purr(), _snd_whip()]
+	# Recorded sounds replace the made-up ones (a cat keeps its made-up sound
+	# if the file is missing). Read straight from godot/sfx, which has a
+	# .gdignore so Godot doesn't import it. 0.5 s each, like the rest.
+	for pair in [[2, "res://sfx/ice_freeze.wav"]]:
+		if FileAccess.file_exists(pair[1]):
+			var rec := AudioStreamWAV.load_from_file(pair[1])
+			if rec:
+				sfx_shop[pair[0]] = rec
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
