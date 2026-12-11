@@ -128,8 +128,10 @@ async function boot() {
   // browsers only allow sound after the first click or key press
   for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, startAudio, { once: false });
   cv.addEventListener("contextmenu", e => { e.preventDefault(); cancelPlace(); selected = 0; });
-  cv.addEventListener("pointerdown", e => { lockLandscape(); const p = toGame(e); mouse = p; press(p); });
-  cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
+  // only the main button (or a finger) acts; right-click cancels building (desktop)
+  cv.addEventListener("pointerdown", e => { if (e.button !== 0) { if (e.button === 2) { cancelPlace(); selected = 0; } return; }
+    lockLandscape(); const p = toGame(e); mouse = p; press(p); });
+  cv.addEventListener("pointerup", e => { if (e.button !== 0) return; const p = toGame(e); mouse = p; release(p); });
   cv.addEventListener("pointercancel", cancelPlace);
   addEventListener("keydown", e => { if (e.key === "g" || e.key === "G") showGrid = !showGrid;
     if (e.key === "Escape") { cancelPlace(); selected = 0; showSettings = false; showHowto = false; if (inMenu) showBest = false; } });
