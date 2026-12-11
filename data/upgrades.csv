@@ -41,7 +41,7 @@ Sniper,1,2,Double Choc,500,damage,set,7,7 layers per shot.
 Sniper,1,3,One Tough Cookie,1000,damage,set,18,18 layers per shot.
 Sniper,2,1,Sugar Rush,500,attack_interval,multiply,0.74,Shoots 35% faster.
 Sniper,2,2,Sprinkles,500,attack_interval,multiply,0.67,Shoots 50% faster.
-Sniper,2,3,Sweetheart Spree,2000,attack_interval,multiply,0.33,Shoots 3 times as fast.
+Sniper,2,3,Sweetheart Spree,2500,attack_interval,multiply,0.33,Shoots 3 times as fast.
 Yarn,1,1,Tangled Up,250,special,-,-,Nearby cats pop 1 extra bloon.
 Yarn,1,2,Claws Out,1000,special,-,-,Nearby cats pop 1 extra layer per hit.
 Yarn,1,3,Fur-ocious,1000,special,-,-,Nearby cats pop frozen bloons; bombs pop Black.
