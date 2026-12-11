@@ -83,6 +83,11 @@ const SAVE_PATH := "user://save.txt"
 # money left. Kept apart from the saved game, one "lives,money" per line.
 const BEST_PATH := "user://best.txt"
 const BEST_MAX := 5
+# First-time help: in round 1 of the first game, speech bubbles point at
+# what to do next. Once round 1 is cleared they never show again.
+const TIPS_PATH := "user://tips_done.txt"
+var tips_done := false
+var tip_round_ms := 0              # when round 1 started, for the speed-up tip
 var show_over := false             # the Game Over card, after running out of lives
 var show_best := false
 var best_runs: Array = []          # [lives, money] pairs, best first
@@ -108,6 +113,7 @@ var hits := []
 
 
 func _ready() -> void:
+	tips_done = FileAccess.file_exists(TIPS_PATH)
 	game = CatGame.new()
 	font = ThemeDB.fallback_font
 	_layout()
@@ -375,6 +381,9 @@ func _snd_whip() -> AudioStreamWAV:
 	return _norm(d)
 
 
+const SFX_DB := -3.0   # every sound effect, a little under full
+
+
 func _play(stream: AudioStream, pitch: float, db: float) -> void:
 	if not sound_on or voices.is_empty():
 		return
@@ -382,7 +391,7 @@ func _play(stream: AudioStream, pitch: float, db: float) -> void:
 	next_voice = (next_voice + 1) % voices.size()
 	pl.stream = stream
 	pl.pitch_scale = pitch
-	pl.volume_db = db
+	pl.volume_db = db + SFX_DB
 	pl.play()
 
 
@@ -533,6 +542,11 @@ func _handle_events() -> void:
 			"round_cleared":
 				cleared = "Round %d Cleared  +%d" % [e["round"], e["bonus"]]
 				card_up = true
+				if not tips_done:
+					tips_done = true
+					var f := FileAccess.open(TIPS_PATH, FileAccess.WRITE)
+					if f:
+						f.store_line("1")
 			"attacked":
 				var id: int = e["cat"]
 				match int(e["kind"]):
@@ -821,6 +835,7 @@ func _do(action: String, arg) -> void:
 
 
 func _reset_ui() -> void:
+	tip_round_ms = 0
 	show_over = false
 	show_best = false
 	best_new = -1
@@ -864,6 +879,8 @@ func _draw() -> void:
 	_draw_round()
 	if selected != 0:
 		_draw_card()
+	else:
+		_draw_tip()
 	if show_best:
 		_draw_best()
 	if show_over:
@@ -966,6 +983,70 @@ func _draw_best() -> void:
 		_box(r, fill, Color("#0F6E56") if b[3] else GREEN, 2.0)
 		_text(r.position + Vector2(0, 26), b[1], 16, Color.WHITE if b[3] else dark, HORIZONTAL_ALIGNMENT_CENTER, 120)
 		hits.push_front([r, b[2], null])
+
+
+func _draw_tip() -> void:
+	if tips_done or game.round() != 1 or game.phase() >= 2 or placing >= 0 or round_t < 1.0 \
+			or show_settings or show_best or show_over:
+		return
+	var cats: PackedFloat32Array = game.cats()
+	var at := Rect2()
+	var found := false
+	var msg := ""
+	var dir := "right"   # which way the bubble's tail points
+	var want := "shop"
+	if cats.is_empty():
+		msg = "Click a cat, then click the grass." if desktop else "Drag a cat onto the grass."
+	elif game.phase() == 0:
+		msg = "Press ▶ to send the bloons."
+		want = "play"
+	else:
+		if tip_round_ms == 0:
+			tip_round_ms = Time.get_ticks_msec()
+		if Time.get_ticks_msec() - tip_round_ms < 6000:
+			msg = "Press ▶ again to speed up."
+			want = "play"
+		else:
+			msg = "Click a cat to upgrade it." if desktop else "Tap a cat to upgrade it."
+			var c := cp(Vector2(cats[2], cats[3]) + Vector2(1, 1))
+			at = Rect2(c - Vector2(1, 14 * map_scale), Vector2(2, 2))
+			found = true
+			dir = "down"
+	if not found:
+		for h in hits:
+			if h[1] == want:
+				at = h[0]
+				found = true
+				break
+	if not found:
+		return
+	var bw := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 24.0
+	var bh := 34.0
+	var bob := sin(Time.get_ticks_msec() / 250.0) * 3.0
+	var b := Vector2()
+	if dir == "right":
+		b = Vector2(at.position.x - bw - 14 + bob, at.get_center().y - bh / 2.0)
+	else:
+		var lo := map_origin.x + 4
+		var hi := map_origin.x + map_px.x * map_scale - bw - 4
+		b = Vector2(clampf(at.position.x - bw / 2.0, lo, hi), at.position.y - bh - 12 + bob)
+		if b.y < map_origin.y + 4:
+			b.y = at.position.y + 28 * map_scale
+			dir = "up"
+	var green := GREEN
+	_box(Rect2(b, Vector2(bw, bh)), Color(1, 1, 1, 0.97), green, 2.0)
+	var tail: PackedVector2Array
+	if dir == "right":
+		var ty := b.y + bh / 2.0
+		tail = PackedVector2Array([Vector2(b.x + bw - 1, ty - 7), Vector2(b.x + bw + 9, ty), Vector2(b.x + bw - 1, ty + 7)])
+	else:
+		var tx := clampf(at.get_center().x, b.x + 14, b.x + bw - 14)
+		var edge := b.y + bh - 1 if dir == "down" else b.y + 1
+		var tip := b.y + bh + 9 if dir == "down" else b.y - 9
+		tail = PackedVector2Array([Vector2(tx - 7, edge), Vector2(tx, tip), Vector2(tx + 7, edge)])
+	draw_colored_polygon(tail, Color.WHITE)
+	draw_polyline(tail, green, 2.0)
+	_text(b + Vector2(0, 22), msg, 14, Color("#085041"), HORIZONTAL_ALIGNMENT_CENTER, bw)
 
 
 func _draw_over() -> void:

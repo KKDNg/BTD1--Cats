@@ -107,7 +107,7 @@ function autosave() {
   if (ph === 0) { const t = text(G.save_text()); if (t !== lastSaved) { writeSave(t); lastSaved = t; } }
   else if (ph >= 2 && lastSaved !== "over") { writeSave(""); lastSaved = "over"; }
 }
-function resetUi() { showOver = false; showBest = false; bestNew = -1; placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
+function resetUi() { tipRoundT = 0; showOver = false; showBest = false; bestNew = -1; placing = -1; selected = 0; showSettings = false; banner = ""; bannerT = 0; effects = []; cleared = ""; roundT = 0; cardUp = true; }
 function text(n) { return new TextDecoder().decode(new Uint8Array(mem.buffer, G.bytes_ptr(), n)); }
 
 async function boot() {
@@ -206,7 +206,7 @@ function handleEvents() {
   const ev = floats(G.take_events());
   for (let i = 0; i < ev.length; i += 4) {
     const [t, a, b, c] = [ev[i], ev[i+1], ev[i+2], ev[i+3]];
-    if (t === 2) { cleared = `Round ${a} Cleared  +${b}`; cardUp = true; }
+    if (t === 2) { cleared = `Round ${a} Cleared  +${b}`; cardUp = true; if (!tipsDone) finishTips(); }
     else if (t === 3) {
       const k = b;
       if (k === 0 || k === 3 || k === SNIPER || k === WHIP) swing[a] = 1;
@@ -610,7 +610,7 @@ function draw() {
   drawEffects(true);   // ketchup puddles go under the bloons
   for (let i = 0; i < b.length; i += 6) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5], true);
   drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
-  if (selected) drawCard(cats);
+  if (selected) drawCard(cats); else drawTip(cats);
   if (showBest) drawBest();
   if (showOver) drawOver();
   if (showSettings) drawSettings();
@@ -904,10 +904,11 @@ function startAudio() {
     shop: makeShopSounds(R, make),
   };
 }
+const SFX_VOLUME = 0.7;   // every sound effect, a little under full
 function playSfx(buf, rate, gain) {
   if (!soundOn || !audio || !sfx || audio.state !== "running") return;
   const src = audio.createBufferSource(), g = audio.createGain();
-  src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain;
+  src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain * SFX_VOLUME;
   src.connect(g).connect(audio.destination); src.start();
 }
 function playPop(tier) {
@@ -1353,6 +1354,49 @@ function drawBest() {
   };
   if (won) { btn(cx - 126, 120, "Play Again", "restart", true); btn(cx + 6, 120, "Main Menu", "menu", false); }
   else btn(cx - 60, 120, "Back", "close_best", false);
+}
+
+// First-time help: in round 1 of the first game, speech bubbles point at
+// what to do next. Once round 1 is cleared they never show again.
+const TIPS_KEY = "bloons-td-1-clone-tips-done";
+let tipsDone = false, tipT = 0, tipRoundT = 0;
+try { tipsDone = localStorage.getItem(TIPS_KEY) === "1"; } catch (e) {}
+function finishTips() { tipsDone = true; try { localStorage.setItem(TIPS_KEY, "1"); } catch (e) {} }
+function drawTip(cats) {
+  if (tipsDone || G.round() !== 1 || G.phase() >= 2 || placing >= 0 || roundT < 1 || showSettings || showBest || showOver) return;
+  tipT += 1 / 60;
+  const find = a => (hits.find(h => h[1] === a) || [])[0];
+  let msg, at, dir;   // dir: which way the bubble's tail points
+  if (cats.length === 0) {
+    msg = desktop ? "Click a cat, then click the grass." : "Drag a cat onto the grass.";
+    at = find("shop"); dir = "right";
+  } else if (G.phase() === 0) {
+    msg = "Press ▶ to send the bloons."; at = find("play"); dir = "right";
+  } else if (tipRoundT < 6) {
+    tipRoundT += 1 / 60;
+    msg = "Press ▶ again to speed up."; at = find("play"); dir = "right";
+  } else {
+    const [cx, cy] = cp(cats[2] + 1, cats[3] + 1);
+    msg = desktop ? "Click a cat to upgrade it." : "Tap a cat to upgrade it.";
+    at = [cx - 1, cy - 14 * mapScale, 2, 2]; dir = "down";
+  }
+  if (!at) return;
+  ctx.font = "600 14px system-ui, sans-serif";
+  const bw = ctx.measureText(msg).width + 24, bh = 34, bob = Math.sin(tipT * 4) * 3;
+  let bx, by;
+  if (dir === "right") { bx = at[0] - bw - 14 + bob; by = at[1] + at[3] / 2 - bh / 2; }
+  else { bx = Math.min(Math.max(at[0] - bw / 2, mapOX + 4), mapOX + MW * mapScale - bw - 4); by = at[1] - bh - 12 + bob; }
+  if (dir === "down" && by < mapOY + 4) { by = at[1] + 28 * mapScale; dir = "up"; }
+  box(bx, by, bw, bh, "rgba(255,255,255,0.97)", GREEN, 2, 10);
+  ctx.beginPath();
+  if (dir === "right") { const ty = by + bh / 2; ctx.moveTo(bx + bw - 1, ty - 7); ctx.lineTo(bx + bw + 9, ty); ctx.lineTo(bx + bw - 1, ty + 7); }
+  else { const tx = Math.min(Math.max(at[0] + at[2] / 2, bx + 14), bx + bw - 14), edge = dir === "down" ? by + bh - 1 : by + 1, tip = dir === "down" ? by + bh + 9 : by - 9;
+    ctx.moveTo(tx - 7, edge); ctx.lineTo(tx, tip); ctx.lineTo(tx + 7, edge); }
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.strokeStyle = GREEN; ctx.lineWidth = 2; ctx.stroke();
+  // cover the bubble's border where the tail joins it
+  ctx.fillStyle = "#fff";
+  if (dir === "right") ctx.fillRect(bx + bw - 3, by + bh / 2 - 6, 3, 12); else ctx.fillRect(Math.min(Math.max(at[0] + at[2] / 2, bx + 14), bx + bw - 14) - 6, dir === "down" ? by + bh - 3 : by, 12, 3);
+  txt(msg, bx + bw / 2, by + 22, 14, "#085041", "center", 600);
 }
 
 // Game Over, drawn like the round card: the round the bloons got you on.
