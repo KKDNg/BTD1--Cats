@@ -907,7 +907,7 @@ function startAudio() {
   };
   // Recorded sounds replace the made-up ones once they've loaded (a cat
   // keeps its made-up sound if the file can't load). 0.5 s each, like the rest.
-  for (const [k, file] of [[2, "sfx/ice_freeze.wav"]])
+  for (const [k, file] of [[2, "sfx/ice_freeze.wav"], [5, "sfx/sniper_shot.wav"]])
     fetch(file).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => audio.decodeAudioData(b)).then(buf => { sfx.shop[k] = buf; }).catch(() => {});
 }
 const SFX_VOLUME = 0.7;   // every sound effect, a little under full

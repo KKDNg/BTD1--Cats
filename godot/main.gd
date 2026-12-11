@@ -162,7 +162,7 @@ func _make_sounds() -> void:
 	# Recorded sounds replace the made-up ones (a cat keeps its made-up sound
 	# if the file is missing). Read straight from godot/sfx, which has a
 	# .gdignore so Godot doesn't import it. 0.5 s each, like the rest.
-	for pair in [[2, "res://sfx/ice_freeze.wav"]]:
+	for pair in [[2, "res://sfx/ice_freeze.wav"], [5, "res://sfx/sniper_shot.wav"]]:
 		if FileAccess.file_exists(pair[1]):
 			var rec := AudioStreamWAV.load_from_file(pair[1])
 			if rec:
