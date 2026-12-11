@@ -7,21 +7,14 @@
 <style>
 html,body{margin:0;height:100%;background:#7FA65A;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif}
 canvas{display:block;margin:0 auto}
+/* phones held upright: the game is drawn turned sideways to fill the screen */
+canvas.turned{position:fixed;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) rotate(90deg)}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;text-align:center;padding:20px}
-/* phones held upright: ask to turn sideways (the game is wide) */
-#turn{display:none;position:fixed;inset:0;z-index:5;background:#7FA65A;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:22px;font:600 20px system-ui,sans-serif;text-align:center;padding:30px}
-#turn svg{animation:tilt 2.4s ease-in-out infinite}
-@keyframes tilt{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
-@media (orientation:portrait) and (pointer:coarse){#turn{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Bloons TD 1 Clone"></canvas>
 <div id="msg">Loading…</div>
-<div id="turn">
-  <svg width="90" height="90" viewBox="0 0 90 90" aria-hidden="true"><rect x="27" y="8" width="36" height="74" rx="7" fill="none" stroke="#fff" stroke-width="5"/><circle cx="45" cy="72" r="3.5" fill="#fff"/></svg>
-  <div>Turn your phone sideways to play.</div>
-</div>
 <script>
 // Web front end for BTD1--Cats. Game rules run in Rust (catpop.wasm);
 // this file only draws state and forwards taps, like godot/main.gd.
@@ -135,7 +128,7 @@ async function boot() {
   // browsers only allow sound after the first click or key press
   for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, startAudio, { once: false });
   cv.addEventListener("contextmenu", e => { e.preventDefault(); cancelPlace(); selected = 0; });
-  cv.addEventListener("pointerdown", e => { const p = toGame(e); mouse = p; press(p); });
+  cv.addEventListener("pointerdown", e => { lockLandscape(); const p = toGame(e); mouse = p; press(p); });
   cv.addEventListener("pointerup", e => { const p = toGame(e); mouse = p; release(p); });
   cv.addEventListener("pointercancel", cancelPlace);
   addEventListener("keydown", e => { if (e.key === "g" || e.key === "G") showGrid = !showGrid;
@@ -158,17 +151,27 @@ async function boot() {
 // Safe-area insets in CSS px (non-zero only next to a camera cut-out).
 function insets() {
   const d = document.createElement("div");
-  d.style.cssText = "position:fixed;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)";
+  d.style.cssText = "position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
   document.body.appendChild(d);
-  const cs = getComputedStyle(d), out = [parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0];
+  const cs = getComputedStyle(d), px = k => parseFloat(cs[k]) || 0;
+  // turned sideways, the game's left edge is the screen's top
+  const out = turned ? [px("paddingTop"), px("paddingBottom")] : [px("paddingLeft"), px("paddingRight")];
   d.remove();
   return out;
 }
+// A phone held upright gets the game turned sideways (iPhones can't lock a
+// web page to landscape). Turning the phone then shows it the right way up,
+// even with the phone's rotation lock on.
+let turned = false;
+const touchScreen = matchMedia("(pointer: coarse)");
 function resize() {
   const dpr = window.devicePixelRatio || 1;
-  const s = Math.min(innerWidth / W, innerHeight / H);
+  turned = touchScreen.matches && innerHeight > innerWidth;
+  cv.classList.toggle("turned", turned);
+  const sw = turned ? innerHeight : innerWidth, sh = turned ? innerWidth : innerHeight;
+  const s = Math.min(sw / W, sh / H);
   // keep clear of a cut-out, unless the letterbox around the game already does
-  const [il, ir] = insets(), side = (innerWidth - W * s) / 2;
+  const [il, ir] = insets(), side = (sw - W * s) / 2;
   SAFE_L = Math.max(8, (il - side) / s + 6); SAFE_R = Math.max(8, (ir - side) / s + 6);
   RAIL_L = SAFE_L + LEFT_W; RAIL_R = SAFE_R + RIGHT_W;
   const avail = {w: W - RAIL_L - RAIL_R - 8, h: H - 12};
@@ -178,11 +181,25 @@ function resize() {
   // the top and leaves the strip whatever is left.
   mapOY = 3 + Math.max(0, (H - 3 - MH * mapScale - STRIP_MAX) / 2);
   cv.style.width = W * s + "px"; cv.style.height = H * s + "px";
-  cv.style.marginTop = Math.max(0, (innerHeight - H * s) / 2) + "px";
+  cv.style.marginTop = turned ? "" : Math.max(0, (innerHeight - H * s) / 2) + "px";
   cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
   view.s = s * dpr;
 }
-function toGame(e) { const r = cv.getBoundingClientRect(); return {x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height}; }
+function toGame(e) {
+  const r = cv.getBoundingClientRect();   // when turned, this is the turned box: H wide, W tall
+  if (turned) return {x: (e.clientY - r.top) * W / r.height, y: (r.right - e.clientX) * H / r.width};
+  return {x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height};
+}
+// Android: the first tap goes full screen and locks the screen sideways.
+// (Browsers only allow this after a tap; iPhones don't allow it at all.)
+let triedLock = false;
+function lockLandscape() {
+  if (triedLock || !touchScreen.matches) return;
+  triedLock = true;
+  const el = document.documentElement;
+  if (!el.requestFullscreen || !screen.orientation || !screen.orientation.lock) return;
+  el.requestFullscreen({navigationUI: "hide"}).then(() => screen.orientation.lock("landscape")).catch(() => {});
+}
 
 // ------------------------------------------------------------ events
 function handleEvents() {
