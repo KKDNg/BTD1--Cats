@@ -1,7 +1,8 @@
 # Synced from the "Rounds" tab of the BTD1 Reference sheet.
 # Bloon counts tuned by the balance bot (crates/catpop_bot) to BTD5 Medium round sizes.
 # Rounds 30-50 then made harder: bloons come up to 5x closer together by round 50,
-# and rounds 40-44 / 45-49 use bloons 1 / 2 layers tougher (no Ceramics before round 50).
+# and rounds 40-44 / 46-47 use bloons 1 / 2 layers tougher (no Ceramics before round 50);
+# rounds 45, 48 and 49 keep their colours (shower, traffic light, traffic jam) with 1.6x the bloons.
 # One row per group of bloons. gap_s = time between bloons, delay_s = pause before the group.
 # "Black/Yellow" = the group takes turns; "Regrow Green" = heart-shaped Regrow bloons.
 round,group,bloon,count,gap_s,delay_s
@@ -51,11 +52,11 @@ round,group,bloon,count,gap_s,delay_s
 44,1,Indigo/Violet,90,0.047,0
 44,2,Rainbow,55,0.047,4
 44,3,Indigo/Violet,90,0.047,4
-45,1,Yellow/Green/Blue,648,0.02,0
+45,1,Red/Orange/Yellow,1037,0.02,0
 46,1,Yellow/Green/Blue/Indigo/Violet/Black/White/Rainbow,153,0.045,0
 46,2,Yellow/Green/Blue/Indigo/Violet/Black/White/Rainbow,153,0.024,3
 47,1,Regrow Yellow/Green/Blue,861,0.02,0
-48,1,Yellow/Blue/Indigo,1164,0.02,0
-49,1,Rainbow,202,0.027,0
-49,2,White,304,0.02,0
+48,1,Red/Yellow/Green,1862,0.02,0
+49,1,Black,323,0.027,0
+49,2,Violet,486,0.02,0
 50,1,Ceramic,55,0.12,0
