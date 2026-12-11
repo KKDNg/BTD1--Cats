@@ -1,6 +1,8 @@
 # BTD1--Cats
 
-A personal, unpublished remake of Bloons TD 1, with cats in place of monkeys.
+A personal remake of Bloons TD 1, with cats in place of monkeys.
+
+Play it in a browser: https://kkdng.github.io/BTD1--Cats/
 
 ## Layout
 
