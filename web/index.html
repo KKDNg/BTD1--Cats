@@ -55,7 +55,11 @@ const RIGHT_ROWS = {money: 1, lives: 1, buttons: 2, cats: 5};    // cats: rows p
 let showGrid = false;   // G on a keyboard shows the rows, numbered
 const RAIL_ROWS = 19;   // money 1 + lives 1 + buttons 2 + three rows of shop cards 5 each
 const rowH = () => CELL * mapScale, rowY = r => (topBar ? barY : mapOY) + r * rowH(), rowMid = (r, n = 1) => rowY(r) + n * rowH() / 2;
-const railRows = () => topBar ? RAIL_ROWS : Math.floor((H - mapOY) / rowH());
+// With the bar above the map, everything on the left sits on the same rows:
+// the bar takes 2, the map its own height in cells, the note strip 2.
+const BAR_ROWS = 2, STRIP_ROWS = 2;
+const layoutRows = () => BAR_ROWS + MH / CELL + STRIP_ROWS;
+const railRows = () => topBar ? layoutRows() : Math.floor((H - mapOY) / rowH());
 const SHOP_COUNT = 6;   // Dart to Sniper; the Yarn Ball and Whip Cats were taken out
 const SNIPER = 5, YARN = 6, WHIP = 7, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
 const fullName = k => k === SNIPER ? "Sniper Cookie" : k === YARN ? "Yarn Ball Cat" : `${KIND_NAMES[k]} Cat`;
@@ -197,28 +201,27 @@ function resize(fitH) {
   // Top bar: the bar, the map and the note strip stack up in the middle; the
   // map is as big as the width allows, and as the rail's 19 rows allow.
   const aTop = {w: W - SAFE_L - RAIL_R - 8, h: H - 10 - 30 - 4 - 40};
-  const sTop = Math.min(aTop.w / MW, aTop.h / MH, (H - 6) / RAIL_ROWS / CELL);
+  const sTop = Math.min(aTop.w / MW, (H - 6) / layoutRows() / CELL);
   // Left panel: the map and the strip under it, between the two rails.
   const aSide = {w: W - SAFE_L - LEFT_W - RAIL_R - 8, h: H - 12};
   const sSide = Math.min(aSide.w / MW, aSide.h / MH);
   topBar = sTop >= sSide;
   if (!topBar) {
-    RAIL_L = SAFE_L + LEFT_W; mapScale = sSide; stripMax = STRIP_MAX;
+    RAIL_L = SAFE_L + LEFT_W; mapScale = sSide; stripMax = STRIP_ROWS * CELL * mapScale - 2;   // the strip takes 2 rows
     mapOX = RAIL_L + 4 + (aSide.w - MW * mapScale) / 2;
     // the map and the strip sit in the middle; a tall map hugs the top
-    mapOY = 3 + Math.max(0, (H - 3 - MH * mapScale - STRIP_MAX) / 2);
+    mapOY = 3 + Math.max(0, (H - 3 - MH * mapScale - 2 - stripMax) / 2);
   } else {
   RAIL_L = SAFE_L; mapScale = sTop;
   const avail = aTop, u = CELL * mapScale;
-  barH = Math.round(Math.max(30, 1.5 * u));
-  stripMax = Math.round(Math.max(46, Math.min(3 * u, H - 10 - barH - 4 - MH * mapScale)));
+  barH = BAR_ROWS * u - 4; stripMax = STRIP_ROWS * u - 2;   // each with a small gap from the map
   mapOX = RAIL_L + 4 + (avail.w - MW * mapScale) / 2;
-  const block = Math.max(barH + 4 + MH * mapScale + 2 + stripMax, RAIL_ROWS * u);
+  const block = layoutRows() * u;
   // No taller than what's in it, so the right rail lines up with the bar
   // and the strip; any spare height goes outside the game, onto the page.
   if (!fitH && H > Math.ceil(block + 6)) return resize(Math.max(390, Math.ceil(block + 6)));
   barY = 3 + Math.max(0, (H - 6 - block) / 2);
-  mapOY = barY + barH + 4;
+  mapOY = barY + BAR_ROWS * u;
   }
   cv.style.width = W * s + "px"; cv.style.height = H * s + "px";
   cv.style.marginTop = turned ? "" : Math.max(0, (innerHeight - H * s) / 2) + "px";
@@ -1275,10 +1278,10 @@ function drawBar() {
     txt(fmt(G.cat_cost(k)), r[0] + cw / 2, r[1] + 59 * f + cfs + 1, cfs, afford ? "#3B6D11" : "#5F5E5A", "center", 600);
     hits.push([r, "shop", k]);
   }
-  if (showGrid) {   // the rows the rails are laid out on, numbered (press G to hide)
+  if (showGrid) {   // the rows everything is laid out on, numbered, right across the game (press G to hide)
     const c = "rgba(217,51,77,0.5)";
     for (let r = 0; r <= railRows(); r++) {
-      const y = rowY(r); line(W - RAIL_R, y, W, y, c, 1); if (!topBar) line(0, y, RAIL_L, y, c, 1);
+      const y = rowY(r); line(0, y, W, y, c, 1);
       if (r < railRows()) { txt(String(r + 1), W - RAIL_R + 1, y + rowH() * 0.7, 8, c, "left"); if (!topBar) txt(String(r + 1), 2, y + rowH() * 0.7, 8, c, "left"); }
     }
   }
