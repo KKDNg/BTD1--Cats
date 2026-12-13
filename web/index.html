@@ -1228,7 +1228,7 @@ function drawTopBar() {
   box(mapOX, barY, bw0, barH, PAPER, "#D3D1C7", 1, 6);
   txt("Upcoming", L.upcoming, bm + 4, 12, "#5F5E5A", "left");
   ctx.font = "600 12px system-ui, sans-serif";
-  const up = floats(G.upcoming()), br = Math.min(13, barH * 0.3), fs = Math.round(Math.min(17, barH * 0.5)), end = mapOX + bw0 - 10;
+  const up = floats(G.upcoming()), br = Math.min(12, barH * 0.27), fs = Math.round(Math.min(17, barH * 0.5)), end = mapOX + bw0 - 10;
   let x = L.upcoming + ctx.measureText("Upcoming").width + 12;
   // each bloon then its count, left to right; "..." when the rest won't fit
   ctx.font = `700 ${fs}px system-ui, sans-serif`;
@@ -1237,7 +1237,9 @@ function drawTopBar() {
     const label = "×" + up[i+1], tw = ctx.measureText(label).width, need = br * 2 + 4 + tw + 14;
     const last = i + 2 >= up.length;
     if (x + need + (last ? 0 : dots) > end) { txt("...", x, bm + fs * 0.35, fs, "#5F5E5A", "left", 700); break; }
-    bloon(x + br, bm, br * (up[i] % 16 >= FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
+    // a bloon's knot and shadow hang below it, so it's drawn a little high to sit centred
+    const big = up[i] % 16 >= FISH_TIER;
+    bloon(x + br, big ? bm : bm - br * BLOON_LIFT, br * (big ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
     txt(label, x + br * 2 + 4, bm + fs * 0.36, fs, "#444441", "left", 700);
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
     x += need;
