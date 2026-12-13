@@ -140,7 +140,7 @@ async function boot() {
   MW = G.map_width() * CELL; MH = G.map_height() * CELL;
   checkSave();
   resize();
-  addEventListener("resize", resize);
+  addEventListener("resize", () => resize());
   cv.addEventListener("pointermove", e => { const p = toGame(e); mouse = p; if (dragging && !onHit(p, "shop", dragFrom)) dragLeft = true; if (e.pointerType === "mouse") hoverShop(p); });
   // browsers only allow sound after the first click or key press
   for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, startAudio, { once: false });
@@ -183,12 +183,12 @@ function insets() {
 // even with the phone's rotation lock on.
 let turned = false;
 const touchScreen = matchMedia("(pointer: coarse)");
-function resize() {
+function resize(fitH) {
   const dpr = window.devicePixelRatio || 1;
   turned = touchScreen.matches && innerHeight > innerWidth;
   cv.classList.toggle("turned", turned);
   const sw = turned ? innerHeight : innerWidth, sh = turned ? innerWidth : innerHeight;
-  H = Math.round(Math.min(600, Math.max(390, W * sh / sw)));
+  H = fitH || Math.round(Math.min(600, Math.max(390, W * sh / sw)));
   const s = Math.min(sw / W, sh / H);
   // keep clear of a cut-out, unless the letterbox around the game already does
   const [il, ir] = insets(), side = (sw - W * s) / 2;
@@ -214,6 +214,9 @@ function resize() {
   stripMax = Math.round(Math.max(46, Math.min(3 * u, H - 10 - barH - 4 - MH * mapScale)));
   mapOX = RAIL_L + 4 + (avail.w - MW * mapScale) / 2;
   const block = Math.max(barH + 4 + MH * mapScale + 2 + stripMax, RAIL_ROWS * u);
+  // No taller than what's in it, so the right rail lines up with the bar
+  // and the strip; any spare height goes outside the game, onto the page.
+  if (!fitH && H > Math.ceil(block + 6)) return resize(Math.max(390, Math.ceil(block + 6)));
   barY = 3 + Math.max(0, (H - 6 - block) / 2);
   mapOY = barY + barH + 4;
   }
