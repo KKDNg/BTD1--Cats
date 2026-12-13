@@ -27,26 +27,35 @@ canvas.turned{position:fixed;left:50%;top:50%;margin:0;transform:translate(-50%,
 // Web front end for BTD1--Cats. Game rules run in Rust (catpop.wasm);
 // this file only draws state and forwards taps, like godot/main.gd.
 "use strict";
-const W = 844, H = 390, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
+const W = 844, CELL = 20, LIFT = 56, TAP_RADIUS = 24;
+// The game is always W wide; its height follows the screen's shape (from a
+// wide phone's 390 up to a squarer browser window's), so it fills the screen.
+let H = 390;
 // Side margins: only as much as the screen needs (a phone's camera cut-out
-// or rounded corners), worked out in resize(). The rails are their contents
-// plus that margin.
-let SAFE_L = 8, SAFE_R = 8, RAIL_L = 84, RAIL_R = 130;
+// or rounded corners), worked out in resize(). The right rail (money, lives,
+// buttons, shop) is its contents plus that margin; on the left there's only
+// the margin. Round and Upcoming sit in a bar above the map.
+// Two layouts, whichever gives the bigger map: on squarer screens Round and
+// Upcoming sit in a bar above the map; on wide ones in a panel on the left.
+let SAFE_L = 8, SAFE_R = 8, RAIL_L = 8, RAIL_R = 130, topBar = true;
 const LEFT_W = 76, RIGHT_W = 122;   // width of each rail's contents
+let barY = 3, barH = 30, stripMax = 46;   // the Round/Upcoming bar above the map; the note strip under it
 const KIND_NAMES = ["Dart","Tack","Ice","Bomb","Super","Sniper","Yarn","Whip"];
 const FUR = ["#EF9F27","#B4B2A9","#E6F1FB","#444441","#F4C0D1","#D9A05B","#CECBF6","#E8D5B5"];
 const DARK = ["#854F0B","#5F5E5A","#185FA5","#2C2C2A","#993556","#7A4A1E","#534AB7","#8A6A3E"];
 const INNER = ["#FAC775","#F1EFE8","#B5D4F4","#888780","#FBEAF0","#F2C98A","#EEEDFE","#F5E9D3"];
 const TIER = ["#E24B4A","#EF9F27","#FAC775","#639922","#378ADD","#534AB7","#D4537E","#2C2C2A","#F1EFE8",
               "#D4537E","#C4733B","#5B8DB8","#D99A45"];   // ..., Rainbow, Ceramic, Fish Blimp, Dino Nugget
-// The side rails sit on the same grid as the map: one row is one map cell
-// tall, starting level with the map's top edge. Each part of a rail takes a
-// whole number of rows; change these to re-lay the rails.
-const LEFT_ROWS = {round: 1, number: 1, upcoming: 1, bloon: 2};   // bloon: rows per upcoming bloon and its count
+// The rails sit on the same grid as the map: one row is one map cell tall,
+// starting level with the top of the bar above the map (or the map's top,
+// with the left panel). Each part of a rail takes a whole number of rows;
+// change these to re-lay the rails.
+const LEFT_ROWS = {round: 1, number: 1, upcoming: 1, bloon: 2};   // bloon: rows per upcoming bloon and its count (left panel)
 const RIGHT_ROWS = {money: 1, lives: 1, buttons: 2, cats: 5};    // cats: rows per row of two shop cards
 let showGrid = false;   // G on a keyboard shows the rows, numbered
-const rowH = () => CELL * mapScale, rowY = r => mapOY + r * rowH(), rowMid = (r, n = 1) => rowY(r) + n * rowH() / 2;
-const railRows = () => Math.floor((H - mapOY) / rowH());
+const RAIL_ROWS = 19;   // money 1 + lives 1 + buttons 2 + three rows of shop cards 5 each
+const rowH = () => CELL * mapScale, rowY = r => (topBar ? barY : mapOY) + r * rowH(), rowMid = (r, n = 1) => rowY(r) + n * rowH() / 2;
+const railRows = () => topBar ? RAIL_ROWS : Math.floor((H - mapOY) / rowH());
 const SHOP_COUNT = 6;   // Dart to Sniper; the Yarn Ball and Whip Cats were taken out
 const SNIPER = 5, YARN = 6, WHIP = 7, WHOLE_MAP = 50, STRIP_MAX = 46;   // a range this big means "anywhere": no range circle
 const fullName = k => k === SNIPER ? "Sniper Cookie" : k === YARN ? "Yarn Ball Cat" : `${KIND_NAMES[k]} Cat`;
@@ -179,17 +188,35 @@ function resize() {
   turned = touchScreen.matches && innerHeight > innerWidth;
   cv.classList.toggle("turned", turned);
   const sw = turned ? innerHeight : innerWidth, sh = turned ? innerWidth : innerHeight;
+  H = Math.round(Math.min(600, Math.max(390, W * sh / sw)));
   const s = Math.min(sw / W, sh / H);
   // keep clear of a cut-out, unless the letterbox around the game already does
   const [il, ir] = insets(), side = (sw - W * s) / 2;
   SAFE_L = Math.max(8, (il - side) / s + 6); SAFE_R = Math.max(8, (ir - side) / s + 6);
-  RAIL_L = SAFE_L + LEFT_W; RAIL_R = SAFE_R + RIGHT_W;
-  const avail = {w: W - RAIL_L - RAIL_R - 8, h: H - 12};
-  mapScale = Math.min(avail.w / MW, avail.h / MH);
+  RAIL_R = SAFE_R + RIGHT_W;
+  // Top bar: the bar, the map and the note strip stack up in the middle; the
+  // map is as big as the width allows, and as the rail's 19 rows allow.
+  const aTop = {w: W - SAFE_L - RAIL_R - 8, h: H - 10 - 30 - 4 - 40};
+  const sTop = Math.min(aTop.w / MW, aTop.h / MH, (H - 6) / RAIL_ROWS / CELL);
+  // Left panel: the map and the strip under it, between the two rails.
+  const aSide = {w: W - SAFE_L - LEFT_W - RAIL_R - 8, h: H - 12};
+  const sSide = Math.min(aSide.w / MW, aSide.h / MH);
+  topBar = sTop >= sSide;
+  if (!topBar) {
+    RAIL_L = SAFE_L + LEFT_W; mapScale = sSide; stripMax = STRIP_MAX;
+    mapOX = RAIL_L + 4 + (aSide.w - MW * mapScale) / 2;
+    // the map and the strip sit in the middle; a tall map hugs the top
+    mapOY = 3 + Math.max(0, (H - 3 - MH * mapScale - STRIP_MAX) / 2);
+  } else {
+  RAIL_L = SAFE_L; mapScale = sTop;
+  const avail = aTop, u = CELL * mapScale;
+  barH = Math.round(Math.max(30, 1.5 * u));
+  stripMax = Math.round(Math.max(46, Math.min(3 * u, H - 10 - barH - 4 - MH * mapScale)));
   mapOX = RAIL_L + 4 + (avail.w - MW * mapScale) / 2;
-  // The map and the note strip under it sit in the middle; a tall map hugs
-  // the top and leaves the strip whatever is left.
-  mapOY = 3 + Math.max(0, (H - 3 - MH * mapScale - STRIP_MAX) / 2);
+  const block = Math.max(barH + 4 + MH * mapScale + 2 + stripMax, RAIL_ROWS * u);
+  barY = 3 + Math.max(0, (H - 6 - block) / 2);
+  mapOY = barY + barH + 4;
+  }
   cv.style.width = W * s + "px"; cv.style.height = H * s + "px";
   cv.style.marginTop = turned ? "" : Math.max(0, (innerHeight - H * s) / 2) + "px";
   cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
@@ -1044,7 +1071,6 @@ function drawRound() {
   if (G.phase() >= 2) return;
   const e = roundT * roundT * (3 - 2 * roundT), s = 2 - e;
   const cx = mapOX + MW * mapScale / 2, cy = mapOY + MH * mapScale / 2;
-  const bx = cx + (RAIL_L / 2 - cx) * e;   // block centre x ("Round" centres in the whole left panel)
   const nb = G.new_bloon(G.round());   // a bloon this round brings in for the first time
   const lift = nb >= 0 ? 58 : 0;       // the card moves up to fit its "New bloon" part
   const py = (cy - 34 * s - 14 - lift) + (12 - (cy - 34 * s - 14 - lift)) * e;
@@ -1058,18 +1084,21 @@ function drawRound() {
     if (nb >= 0) drawNewBloon(cx - cw / 2, top + base, cw, nb % 16, nb >= 16);
   }
   ctx.globalAlpha = 1;
-  // "Round" is centred on the card and right-aligned in the left panel
+  // "Round" and "01 / 50": centred on the card, then they fly to the left
+  // end of the bar above the map, side by side (or, with the left panel,
+  // to its top, right-aligned)
+  const bm = barY + barH / 2, L = barLayout();
   ctx.font = `600 ${Math.round(12 * s)}px system-ui, sans-serif`;
   const rwid = ctx.measureText("Round").width;
   const cardY = cy - 34 * s - 14 - lift;   // where the block sits on the card
-  txt("Round", bx + (RAIL_L / 2 - 8 - rwid / 2) * e, (cardY + 13 * s) * (1 - e) + (rowMid(0, LEFT_ROWS.round) + 4) * e, Math.round(12 * s), "#5F5E5A", "center");   // lands on its row
-  // "01 / 80": centred on the card; right-aligned once it settles in the
-  // left panel.
-  const F = Math.round(16 * s), a = String(G.round()).padStart(2, "0"), b = "/", c = String(G.total_rounds());
+  const rx = topBar ? L.round : RAIL_L - 8 - rwid, ry = topBar ? bm + 4 : rowMid(0, LEFT_ROWS.round) + 4;
+  txt("Round", (cx - rwid / 2) * (1 - e) + rx * e, (cardY + 13 * s) * (1 - e) + ry * e, Math.round(12 * s), "#5F5E5A", "left");
+  const F = Math.round(16 * s * (1 - e) + (topBar ? L.size : 16) * e), a = String(G.round()).padStart(2, "0"), b = "/", c = String(G.total_rounds());
   ctx.font = `700 ${F}px system-ui, sans-serif`;
   const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width, wc = ctx.measureText(c).width, g = ctx.measureText(" ").width;
-  const start = bx - (wa + g + wb + g + wc) / 2;
-  const right = RAIL_L - 8 - (wa + g + wb + g + wc), x0 = start + (right - start) * e, y = (cardY + 36 * s) * (1 - e) + (rowMid(LEFT_ROWS.round, LEFT_ROWS.number) + 6) * e;   // lands on its row
+  const start = cx - (wa + g + wb + g + wc) / 2;
+  const nx = topBar ? L.number : RAIL_L - 8 - (wa + g + wb + g + wc), ny = topBar ? bm + L.size * 0.36 : rowMid(LEFT_ROWS.round, LEFT_ROWS.number) + 6;
+  const x0 = start * (1 - e) + nx * e, y = (cardY + 36 * s) * (1 - e) + ny * e;
   txt(a, x0, y, F, INK, "left", 700);
   txt(b, x0 + wa + g, y, F, INK, "left", 700);
   txt(c, x0 + wa + g + wb + g, y, F, INK, "left", 700);
@@ -1079,7 +1108,7 @@ function drawRound() {
 // The strip under the map: the round's comment from the sheet by default
 // (the next round's between rounds); hints replace it while placing.
 function strip(border) {
-  const y = mapOY + MH * mapScale + 2, w = MW * mapScale, h = Math.min(H - y - 1, STRIP_MAX);
+  const y = mapOY + MH * mapScale + 2, w = MW * mapScale, h = Math.min(H - y - 1, stripMax);
   box(mapOX, y, w, h, "#fff", border, 1, 6);
   return {x: mapOX, y, w, h};
 }
@@ -1143,11 +1172,19 @@ function drawNote() {
   ctx.restore();
 }
 
-function drawBar() {
-  // Left rail: upcoming bloons. Right rail: money, lives, play/ff, settings, then the cat shop.
-  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, RAIL_L, H); ctx.fillRect(W - RAIL_R, 0, RAIL_R, H);
-  line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2); line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
-  const rw = RIGHT_W - 8, lx = SAFE_L;
+// Where things sit in the bar above the map: "Round", the round number, then
+// the upcoming bloons. Sizes follow the bar's height.
+function barLayout() {
+  const size = Math.round(Math.min(20, barH * 0.55)), x = mapOX + 12;
+  ctx.font = "600 12px system-ui, sans-serif"; const rw = ctx.measureText("Round").width;
+  ctx.font = `700 ${size}px system-ui, sans-serif`; const nw = ctx.measureText(`00 / ${G.total_rounds()}`).width;
+  return {size, round: x, number: x + rw + 8, upcoming: x + rw + 8 + nw + 24};
+}
+
+function drawLeftPanel() {
+  // The left panel (wide screens): upcoming bloons.
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, RAIL_L, H);
+  line(RAIL_L, 0, RAIL_L, H, "#5F5E5A", 2);
   const lw = LEFT_W - 4;   // room for the left rail's contents
   const rUp = LEFT_ROWS.round + LEFT_ROWS.number;
   txt("Upcoming", RAIL_L - 8, rowMid(rUp, LEFT_ROWS.upcoming) + 4, 12, "#5F5E5A", "right");
@@ -1169,6 +1206,36 @@ function drawBar() {
     bloon(RAIL_L - 8 - tw - 4 - br, y, br * (up[i] % 16 >= FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
     txt(label, RAIL_L - 8, y + fs * 0.4, fs, "#444441", "right", 700);
   }
+}
+
+function drawTopBar() {
+  const bw0 = MW * mapScale, bm = barY + barH / 2, L = barLayout();
+  box(mapOX, barY, bw0, barH, PAPER, "#D3D1C7", 1, 6);
+  txt("Upcoming", L.upcoming, bm + 4, 12, "#5F5E5A", "left");
+  ctx.font = "600 12px system-ui, sans-serif";
+  const up = floats(G.upcoming()), br = Math.min(13, barH * 0.3), fs = Math.round(Math.min(17, barH * 0.5)), end = mapOX + bw0 - 10;
+  let x = L.upcoming + ctx.measureText("Upcoming").width + 12;
+  // each bloon then its count, left to right; "..." when the rest won't fit
+  ctx.font = `700 ${fs}px system-ui, sans-serif`;
+  const dots = ctx.measureText("...").width + 6;
+  for (let i = 0; i < up.length; i += 2) {
+    const label = "×" + up[i+1], tw = ctx.measureText(label).width, need = br * 2 + 4 + tw + 14;
+    const last = i + 2 >= up.length;
+    if (x + need + (last ? 0 : dots) > end) { txt("...", x, bm + fs * 0.35, fs, "#5F5E5A", "left", 700); break; }
+    bloon(x + br, bm, br * (up[i] % 16 >= FISH_TIER ? 0.5 : 1), up[i] % 16, false, up[i] >= 16);
+    txt(label, x + br * 2 + 4, bm + fs * 0.36, fs, "#444441", "left", 700);
+    ctx.font = `700 ${fs}px system-ui, sans-serif`;
+    x += need;
+  }
+}
+
+function drawBar() {
+  // The bar above the map (or the left panel): round and upcoming bloons.
+  // Right rail: money, lives, play/ff, settings, then the cat shop.
+  ctx.fillStyle = PAPER; ctx.fillRect(W - RAIL_R, 0, RAIL_R, H);
+  line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
+  const rw = RIGHT_W - 8;
+  if (topBar) drawTopBar(); else drawLeftPanel();
   // money and lives, stacked (right rail), each on its own rows
   const rx = W - RAIL_R + 8, my = rowMid(0, RIGHT_ROWS.money), ly = rowMid(RIGHT_ROWS.money, RIGHT_ROWS.lives);
   ell(rx + 12, my, 8.5, 8.5, "#FAC775", "#854F0B", 2); ell(rx + 12, my, 4.2, 4.2, null, "#854F0B", 1.5);
@@ -1199,8 +1266,8 @@ function drawBar() {
   if (showGrid) {   // the rows the rails are laid out on, numbered (press G to hide)
     const c = "rgba(217,51,77,0.5)";
     for (let r = 0; r <= railRows(); r++) {
-      const y = rowY(r); line(0, y, RAIL_L, y, c, 1); line(W - RAIL_R, y, W, y, c, 1);
-      if (r < railRows()) { txt(String(r + 1), 2, y + rowH() * 0.7, 8, c, "left"); txt(String(r + 1), W - RAIL_R + 1, y + rowH() * 0.7, 8, c, "left"); }
+      const y = rowY(r); line(W - RAIL_R, y, W, y, c, 1); if (!topBar) line(0, y, RAIL_L, y, c, 1);
+      if (r < railRows()) { txt(String(r + 1), W - RAIL_R + 1, y + rowH() * 0.7, 8, c, "left"); if (!topBar) txt(String(r + 1), 2, y + rowH() * 0.7, 8, c, "left"); }
     }
   }
 }
