@@ -658,7 +658,7 @@ function draw() {
   const r = 8 * mapScale;
   for (let i = 0; i < b.length; i += 6) { const [x, y] = cp(b[i], b[i+1]), lift = b[i+2] < FISH_TIER ? r * BLOON_LIFT : 0;
     bloon(x, y - lift, r, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5], true); }
-  drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
+  drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound(); drawGrid();
   if (selected) drawCard(cats); else drawTip(cats);
   if (showBest) drawBest();
   if (showOver) drawOver();
@@ -1278,8 +1278,18 @@ function drawBar() {
     txt(fmt(G.cat_cost(k)), r[0] + cw / 2, r[1] + 59 * f + cfs + 1, cfs, afford ? "#3B6D11" : "#5F5E5A", "center", 600);
     hits.push([r, "shop", k]);
   }
-  if (showGrid) {   // the rows everything is laid out on, numbered, right across the game (press G to hide)
-    const c = "rgba(217,51,77,0.5)";
+}
+// The layout grid, drawn over everything (G on a keyboard shows and hides it).
+function drawGrid() {
+  if (!showGrid) return;
+  {   // the rows and columns everything is laid out on, numbered, right across the game (press G to hide)
+    const c = "rgba(217,51,77,0.5)", u = rowH();
+    // columns: the map's cells, carried on to both edges; numbered from the map's left edge
+    const top = rowY(0), bot = rowY(railRows());
+    for (let i = -Math.floor(mapOX / u); mapOX + i * u <= W; i++) {
+      const x = mapOX + i * u; line(x, top, x, bot, c, 1);
+      if (mapOX + (i + 1) * u <= W) txt(String(i + 1), x + u / 2, bot - 3, 8, c, "center");
+    }
     for (let r = 0; r <= railRows(); r++) {
       const y = rowY(r); line(0, y, W, y, c, 1);
       if (r < railRows()) { txt(String(r + 1), W - RAIL_R + 1, y + rowH() * 0.7, 8, c, "left"); if (!topBar) txt(String(r + 1), 2, y + rowH() * 0.7, 8, c, "left"); }
