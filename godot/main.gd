@@ -1443,6 +1443,17 @@ func _star(c: Vector2, r: float, col: Color, rot := 0.0) -> void:
 	draw_colored_polygon(pts, col)
 
 
+func _draw_throw_arm(centre: Vector2, s: float, k: int, aim: float, sw: float) -> void:
+	var item := "" if sw > 0.4 else ("dart" if k == 0 else "bomb")
+	var sd := -1.0 if cos(aim) < 0.0 else 1.0
+	var tilt := sd * 0.6 * maxf(0.0, (-sin(aim) - 0.8) / 0.2)   # near straight up: tilted out to show beside the head
+	_draw_arm(centre + Vector2(ARM_X * sd, ARM_Y) * s, aim + tilt - sd * sw * 1.3, s, k, item)
+
+
+const ARM_X := 10.0   # shoulder: the side of the body, just under the head
+const ARM_Y := 12.0
+
+
 func _draw_arm(shoulder: Vector2, angle: float, s: float, k: int, item: String, goose := false) -> void:
 	var fur: Color = GOOSE_WHITE if goose else FUR[k]
 	var dark: Color = GOOSE_EDGE if goose else DARK[k]
@@ -1516,6 +1527,13 @@ func _draw_cats() -> void:
 		var p2 := int(cats[i + 6])
 		var goose := k == 4 and p1 >= 3        # Super Cat, path 1 tier 3
 		var woodpecker := k == 4 and p2 >= 3   # Super Cat, path 2 tier 3
+		# Dart and Bomb Cats throw with the arm on the side they're aiming at,
+		# from the side of the body just under the head; the wind-up swings it
+		# back over that shoulder. Aiming upwards, the arm reaches up behind
+		# the head instead of across the face.
+		var arm_behind := (k == 0 or k == 3) and sin(aim) < -0.5
+		if arm_behind:
+			_draw_throw_arm(centre, s, k, aim, swing.get(id, 0.0))
 		if goose:
 			_draw_goose(centre, s, aim)
 		elif woodpecker:
@@ -1527,14 +1545,14 @@ func _draw_cats() -> void:
 			_draw_cat_face(centre, s, k, m)
 		var sw: float = swing.get(id, 0.0)
 		if k == 0 or k == 3:
-			var item := "" if sw > 0.4 else ("dart" if k == 0 else "bomb")
-			_draw_arm(centre + Vector2(7, 6) * s, aim - sw * 1.3, s, k, item)
+			if not arm_behind:
+				_draw_throw_arm(centre, s, k, aim, sw)
 		elif woodpecker:
 			pass
 		elif k == 4:
 			var a: int = which_arm.get(id, 0)
-			_draw_arm(centre + Vector2(-7, 6) * s, aim - (sw * 1.1 if a == 0 else 0.0), s, k, "" if (a == 0 and sw > 0.4) else "star", goose)
-			_draw_arm(centre + Vector2(7, 6) * s, aim - (sw * 1.1 if a == 1 else 0.0), s, k, "" if (a == 1 and sw > 0.4) else "star", goose)
+			_draw_arm(centre + Vector2(-ARM_X, ARM_Y) * s, aim + (sw * 1.1 if a == 0 else 0.0), s, k, "" if (a == 0 and sw > 0.4) else "star", goose)
+			_draw_arm(centre + Vector2(ARM_X, ARM_Y) * s, aim - (sw * 1.1 if a == 1 else 0.0), s, k, "" if (a == 1 and sw > 0.4) else "star", goose)
 			if goose and m == "honk":
 				_text(centre + Vector2(-20, -22) * s, "HONK!", int(11 * s * 1.4), INK)
 		elif k == SNIPER:
