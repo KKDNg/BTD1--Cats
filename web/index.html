@@ -57,7 +57,7 @@ const RAIL_ROWS = 19;   // money 1 + lives 1 + buttons 2 + three rows of shop ca
 const rowH = () => CELL * mapScale, rowY = r => (topBar ? barY : mapOY) + r * rowH(), rowMid = (r, n = 1) => rowY(r) + n * rowH() / 2;
 // With the bar above the map, everything on the left sits on the same rows:
 // the bar takes 2, the map its own height in cells, the note strip 2.
-const BAR_ROWS = 2, STRIP_ROWS = 2;
+const BAR_ROWS = 2, STRIP_ROWS = 2, PANEL_COLS = 6;   // the right panel: 6 columns, a card or button every 3
 const layoutRows = () => BAR_ROWS + MH / CELL + STRIP_ROWS;
 const railRows = () => topBar ? layoutRows() : Math.floor((H - mapOY) / rowH());
 const SHOP_COUNT = 6;   // Dart to Sniper; the Yarn Ball and Whip Cats were taken out
@@ -200,8 +200,10 @@ function resize(fitH) {
   RAIL_R = SAFE_R + RIGHT_W;
   // Top bar: the bar, the map and the note strip stack up in the middle; the
   // map is as big as the width allows, and as the rail's 19 rows allow.
-  const aTop = {w: W - SAFE_L - RAIL_R - 8, h: H - 10 - 30 - 4 - 40};
-  const sTop = Math.min(aTop.w / MW, (H - 6) / layoutRows() / CELL);
+  // Top bar: the map's columns carry on into the right panel, which is
+  // PANEL_COLS of them wide; everything sits on the one grid.
+  const aTop = {w: W - SAFE_L - SAFE_R - 8, h: H - 6};
+  const sTop = Math.min(aTop.w / (MW + PANEL_COLS * CELL), (H - 6) / layoutRows() / CELL);
   // Left panel: the map and the strip under it, between the two rails.
   const aSide = {w: W - SAFE_L - LEFT_W - RAIL_R - 8, h: H - 12};
   const sSide = Math.min(aSide.w / MW, aSide.h / MH);
@@ -213,9 +215,11 @@ function resize(fitH) {
     mapOY = 3 + Math.max(0, (H - 3 - MH * mapScale - 2 - stripMax) / 2);
   } else {
   RAIL_L = SAFE_L; mapScale = sTop;
-  const avail = aTop, u = CELL * mapScale;
+  const u = CELL * mapScale;
   barH = BAR_ROWS * u - 4; stripMax = STRIP_ROWS * u - 2;   // each with a small gap from the map
-  mapOX = RAIL_L + 4 + (avail.w - MW * mapScale) / 2;
+  // the map and the panel side by side, in the middle of the width
+  mapOX = SAFE_L + 4 + (aTop.w - MW * mapScale - PANEL_COLS * u) / 2;
+  RAIL_R = W - (mapOX + MW * mapScale);   // the panel starts on the column after the map
   const block = layoutRows() * u;
   // No taller than what's in it, so the right rail lines up with the bar
   // and the strip; any spare height goes outside the game, onto the page.
@@ -1249,30 +1253,39 @@ function drawTopBar() {
 function drawBar() {
   // The bar above the map (or the left panel): round and upcoming bloons.
   // Right rail: money, lives, play/ff, settings, then the cat shop.
-  ctx.fillStyle = PAPER; ctx.fillRect(W - RAIL_R, 0, RAIL_R, H);
-  line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
-  const rw = RIGHT_W - 8;
-  if (topBar) drawTopBar(); else drawLeftPanel();
+  // With the bar, the panel is a box on the grid like the bar and the strip:
+  // columns 33-38, every row. Each card and button inside is 3 columns wide.
+  let rw = RIGHT_W - 8, rx = W - RAIL_R + 8, gap = 8;
+  if (topBar) {
+    const u = rowH(), x0 = W - RAIL_R;
+    box(x0 + 2, rowY(0), PANEL_COLS * u - 2, layoutRows() * u, PAPER, "#D3D1C7", 1, 6);
+    rx = x0 + 3; rw = PANEL_COLS * u - 6; gap = 6;
+    drawTopBar();
+  } else {
+    ctx.fillStyle = PAPER; ctx.fillRect(W - RAIL_R, 0, RAIL_R, H);
+    line(W - RAIL_R, 0, W - RAIL_R, H, "#5F5E5A", 2);
+    drawLeftPanel();
+  }
   // money and lives, stacked (right rail), each on its own rows
-  const rx = W - RAIL_R + 8, my = rowMid(0, RIGHT_ROWS.money), ly = rowMid(RIGHT_ROWS.money, RIGHT_ROWS.lives);
+  const my = rowMid(0, RIGHT_ROWS.money), ly = rowMid(RIGHT_ROWS.money, RIGHT_ROWS.lives);
   ell(rx + 12, my, 8.5, 8.5, "#FAC775", "#854F0B", 2); ell(rx + 12, my, 4.2, 4.2, null, "#854F0B", 1.5);
   txt(fmt(G.money()), rx + rw, my + 7, fit(fmt(G.money()), 19, rw - 26), "#633806", "right", 700);
   heart(rx + 12, ly - 2, 9); txt(String(G.lives()), rx + rw, ly + 7, fit(String(G.lives()), 19, rw - 26), "#791F1F", "right", 700);
   // start/fast-forward and settings, side by side
-  const rBtn = RIGHT_ROWS.money + RIGHT_ROWS.lives, bw = (rw - 8) / 2, bh = RIGHT_ROWS.buttons * rowH() - 4;
-  const pr = [rx, rowY(rBtn) + 2, bw, bh], idle = G.phase() === 0, ar = Math.min(1, bh / 40);   // arrows shrink with a short button
+  const rBtn = RIGHT_ROWS.money + RIGHT_ROWS.lives, bw = (rw - gap) / 2, bh = RIGHT_ROWS.buttons * rowH() - 6;
+  const pr = [rx, rowY(rBtn) + 3, bw, bh], idle = G.phase() === 0, ar = Math.min(1, bh / 40);   // arrows shrink with a short button
   box(...pr, speed > 1 ? "#0F6E56" : GREEN, null, 1, 12);
   const pcx = pr[0] + bw / 2, pcy = pr[1] + bh / 2;
   if (idle) poly([[pcx - 8 * ar, pcy - 11 * ar], [pcx + 11 * ar, pcy], [pcx - 8 * ar, pcy + 11 * ar]], "#fff");
   else { for (const o of [-9, 2]) poly([[pcx + o * ar, pcy - 9 * ar], [pcx + (o + 9) * ar, pcy], [pcx + o * ar, pcy + 9 * ar]], "#fff"); }
   if (speed > 1 || !idle) txt(`${speed}x`, pcx, pr[1] + bh - 3, 10, "#fff", "center");
   hits.push([pr, "play"]);
-  const sr = [rx + bw + 8, pr[1], bw, bh]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + bh / 2, 11 * ar); hits.push([sr, "settings"]);
+  const sr = [rx + bw + gap, pr[1], bw, bh]; box(...sr, "#fff", "#B4B2A9", 1, 12); cog(sr[0] + bw / 2, sr[1] + bh / 2, 11 * ar); hits.push([sr, "settings"]);
   // cat shop: 2 columns under the buttons; each row of cards takes RIGHT_ROWS.cats rows
-  const rShop = rBtn + RIGHT_ROWS.buttons, cw = (rw - 6) / 2, ch = RIGHT_ROWS.cats * rowH() - 6, f = ch / 80;
+  const rShop = rBtn + RIGHT_ROWS.buttons, cw = (rw - gap) / 2, ch = RIGHT_ROWS.cats * rowH() - 6, f = ch / 80;
   const cfs = Math.round(13 * Math.max(0.85, Math.min(f, 1.15)));
   for (let k = 0; k < SHOP_COUNT; k++) {
-    const r = [rx + (k % 2) * (cw + 6), rowY(rShop + Math.floor(k / 2) * RIGHT_ROWS.cats) + 3, cw, ch], afford = G.money() >= G.cat_cost(k), sel = placing === k;
+    const r = [rx + (k % 2) * (cw + gap), rowY(rShop + Math.floor(k / 2) * RIGHT_ROWS.cats) + 3, cw, ch], afford = G.money() >= G.cat_cost(k), sel = placing === k;
     box(...r, sel ? "#E1F5EE" : "#fff", sel ? GREEN : "#D3D1C7", sel ? 3 : 1, 10);
     catFace(r[0] + cw / 2, r[1] + 28 * f, 0.95 * Math.min(f, 1.15), k, "");
     if (!afford) box(r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, "rgba(255,255,255,0.55)", null, 1, 9);
