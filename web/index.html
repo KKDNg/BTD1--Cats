@@ -570,6 +570,7 @@ function hitsText(x, y, n, h) {
   ctx.fillStyle = "#fff"; ctx.fillText(String(n), x, y);
   ctx.textBaseline = "alphabetic";
 }
+const BLOON_LIFT = 0.3;   // round bloons on the track are drawn this many radii above their spot
 function bloon(x, y, r, tier, frozen, regrow, hp = 1, heading = 0, showHits = false) {
   if (tier === NUGGET_TIER) { nugget(x, y, r * 4.0, heading, hp, showHits); return; }
   if (tier === FISH_TIER) { fish(x, y, r * 2.4, heading, hp, showHits); return; }
@@ -618,7 +619,11 @@ function draw() {
   const b = floats(G.bloons());
   // x, y, tier, flags (1 frozen, 2 regrow), hp, heading
   drawEffects(true);   // ketchup puddles go under the bloons
-  for (let i = 0; i < b.length; i += 6) bloon(...cp(b[i], b[i+1]), 8 * mapScale, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5], true);
+  // a round bloon's string and shadow hang below it, so it's drawn a little
+  // above its spot on the track to look centred on the road
+  const r = 8 * mapScale;
+  for (let i = 0; i < b.length; i += 6) { const [x, y] = cp(b[i], b[i+1]), lift = b[i+2] < FISH_TIER ? r * BLOON_LIFT : 0;
+    bloon(x, y - lift, r, b[i+2], (b[i+3] & 1) !== 0, (b[i+3] & 2) !== 0, b[i+4], b[i+5], true); }
   drawProjectiles(); drawEffects(); drawPlacing(route, cats); drawTop(); drawBar(); drawRound();
   if (selected) drawCard(cats); else drawTip(cats);
   if (showBest) drawBest();
@@ -1304,7 +1309,7 @@ function drawMenu(route) {
     let d = (menuT * 2.5 + k * total / 16) % total, i = 0;
     while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; }
     const f = Math.max(0, Math.min(1, d / lens[i])), [x, y] = cp(route[2*i] + (route[2*i+2] - route[2*i]) * f, route[2*i+1] + (route[2*i+3] - route[2*i+1]) * f);
-    bloon(x, y, 8 * mapScale, k % 10, false, false);
+    bloon(x, y - 8 * mapScale * BLOON_LIFT, 8 * mapScale, k % 10, false, false);
   }
   ctx.fillStyle = "rgba(245,242,232,0.35)"; ctx.fillRect(0, 0, W, H);
   hits.push([[0, 0, W, H], "noop"]);

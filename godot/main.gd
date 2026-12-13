@@ -1100,7 +1100,7 @@ func _draw_menu_parade() -> void:
 			d -= lens[i]
 			i += 1
 		var p := route[i].lerp(route[i + 1], clampf(d / lens[i], 0.0, 1.0))
-		_draw_bloon(cp(p), 8.0 * map_scale, k % 10, false)
+		_draw_bloon(cp(p) - Vector2(0, 8.0 * map_scale * BLOON_LIFT), 8.0 * map_scale, k % 10, false)
 
 
 func _draw_howto() -> void:
@@ -1549,6 +1549,9 @@ func _draw_cats() -> void:
 			_text(centre + Vector2(-14, -18) * s, "Achoo", int(11 * s * 1.4), Color("#185FA5"))
 
 
+const BLOON_LIFT := 0.3   # round bloons on the track are drawn this many radii above their spot
+
+
 func _draw_bloon(c: Vector2, r: float, tier: int, frozen: bool, regrow := false, hp := 1.0, heading := 0.0, show_hits := false) -> void:
 	if tier == NUGGET_TIER:
 		_draw_nugget(c, r * 4.0, heading, hp, show_hits)
@@ -1703,7 +1706,10 @@ func _draw_bloons() -> void:
 	var b: PackedFloat32Array = game.bloons()
 	for i in range(0, b.size(), 6):  # x, y, tier, flags, hp, heading
 		var flags := int(b[i + 3])      # 1 = frozen, 2 = regrow
-		_draw_bloon(cp(Vector2(b[i], b[i + 1])), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0, b[i + 4], b[i + 5], true)
+		# a round bloon's string and shadow hang below it, so it's drawn a
+		# little above its spot on the track to look centred on the road
+		var lift := 8.0 * map_scale * BLOON_LIFT if int(b[i + 2]) < FISH_TIER else 0.0
+		_draw_bloon(cp(Vector2(b[i], b[i + 1])) - Vector2(0, lift), 8.0 * map_scale, int(b[i + 2]), flags & 1 != 0, flags & 2 != 0, b[i + 4], b[i + 5], true)
 
 
 func _draw_projectiles() -> void:
