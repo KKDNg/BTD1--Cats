@@ -35,8 +35,8 @@ let H = 390;
 // or rounded corners), worked out in resize(). The right rail (money, lives,
 // buttons, shop) is its contents plus that margin; on the left there's only
 // the margin. Round and Upcoming sit in a bar above the map.
-// Two layouts, whichever gives the bigger map: on squarer screens Round and
-// Upcoming sit in a bar above the map; on wide ones in a panel on the left.
+// Round and Upcoming sit in a bar above the map, on every screen. (An older
+// layout with them in a panel on the left is still in the code, unused.)
 let SAFE_L = 8, SAFE_R = 8, RAIL_L = 8, RAIL_R = 130, topBar = true;
 const LEFT_W = 76, RIGHT_W = 122;   // width of each rail's contents
 let barY = 3, barH = 30, stripMax = 46;   // the Round/Upcoming bar above the map; the note strip under it
@@ -205,7 +205,7 @@ function resize(fitH) {
   // Left panel: the map and the strip under it, between the two rails.
   const aSide = {w: W - SAFE_L - LEFT_W - RAIL_R - 8, h: H - 12};
   const sSide = Math.min(aSide.w / MW, aSide.h / MH);
-  topBar = sTop >= sSide;
+  topBar = true;   // always the bar above the map (the left panel is kept for now, unused)
   if (!topBar) {
     RAIL_L = SAFE_L + LEFT_W; mapScale = sSide; stripMax = STRIP_ROWS * CELL * mapScale - 2;   // the strip takes 2 rows
     mapOX = RAIL_L + 4 + (aSide.w - MW * mapScale) / 2;
