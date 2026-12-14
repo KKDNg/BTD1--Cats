@@ -1230,8 +1230,8 @@ mod tests {
     #[test]
     fn dart_cats_clear_round_one() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(2, 2)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(2, 9)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 3)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 10)).is_some());
         assert_eq!(g.money, 150);
         run_round(&mut g);
         assert_eq!(g.lives, 2323, "no reds should escape");
@@ -1242,16 +1242,16 @@ mod tests {
     #[test]
     fn cannot_place_on_path_or_overlap_or_broke() {
         let mut g = Game::new();
-        assert!(g.place(CatKind::Dart, GridPos::new(1, 5)).is_none()); // on path
-        assert!(g.place(CatKind::Dart, GridPos::new(2, 2)).is_some());
-        assert!(g.place(CatKind::Dart, GridPos::new(3, 3)).is_none()); // overlaps
-        assert!(g.place(CatKind::Super, GridPos::new(24, 14)).is_none()); // too expensive
+        assert!(g.place(CatKind::Dart, GridPos::new(1, 6)).is_none()); // on path
+        assert!(g.place(CatKind::Dart, GridPos::new(2, 3)).is_some());
+        assert!(g.place(CatKind::Dart, GridPos::new(3, 4)).is_none()); // overlaps
+        assert!(g.place(CatKind::Super, GridPos::new(24, 15)).is_none()); // too expensive
     }
 
     #[test]
     fn upgrade_and_sell() {
         let mut g = Game::new();
-        let id = g.place(CatKind::Dart, GridPos::new(2, 2)).unwrap();
+        let id = g.place(CatKind::Dart, GridPos::new(2, 3)).unwrap();
         assert_eq!(g.upgrade(id, 1), Ok(()));
         let up = crate::upgrade::find(CatKind::Dart, 1, 1).unwrap().cost;
         assert_eq!(g.money, 650 - 250 - up);
@@ -1266,10 +1266,10 @@ mod tests {
     fn tack_bomb_ice_and_super_all_fire() {
         let mut g = Game::new();
         g.money = 100_000;
-        g.place(CatKind::Tack, GridPos::new(2, 2)).unwrap();
-        g.place(CatKind::Ice, GridPos::new(5, 3)).unwrap();
-        g.place(CatKind::Bomb, GridPos::new(2, 9)).unwrap();
-        g.place(CatKind::Super, GridPos::new(27, 3)).unwrap();
+        g.place(CatKind::Tack, GridPos::new(2, 3)).unwrap();
+        g.place(CatKind::Ice, GridPos::new(5, 4)).unwrap();
+        g.place(CatKind::Bomb, GridPos::new(2, 10)).unwrap();
+        g.place(CatKind::Super, GridPos::new(27, 4)).unwrap();
         let mut kinds = std::collections::HashSet::new();
         for _ in 0..8 {
             if g.phase != Phase::Idle {
@@ -1296,7 +1296,7 @@ mod tests {
         use crate::bloon::{Bloon, BloonTier};
         let mut g = Game::new();
         g.money = 100_000;
-        let id = g.place(CatKind::Sniper, GridPos::new(25, 14)).unwrap();
+        let id = g.place(CatKind::Sniper, GridPos::new(25, 15)).unwrap();
         // A Ceramic far away at the start of the track: 2 hits per shot.
         let mut b = Bloon::new(900, BloonTier::Ceramic);
         b.distance = 3.0;
@@ -1356,7 +1356,7 @@ mod tests {
 
     #[test]
     fn thawed_bloons_cant_be_refrozen_straight_away() {
-        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 2), 0, 0);
+        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 3), 0, 0);
         let id = bloon_at(&mut g, BloonTier::Red, 3.0);
         let b = g.bloons.iter_mut().find(|b| b.id == id).unwrap();
         b.frozen = DT / 2.0;
@@ -1371,7 +1371,7 @@ mod tests {
 
     #[test]
     fn several_ice_cats_cant_hold_a_bloon_forever() {
-        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 2), 0, 0);
+        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 3), 0, 0);
         g.money = 10_000;
         let spot = (0..g.map.width)
             .flat_map(|x| (0..g.map.height).map(move |y| GridPos::new(x, y)))
@@ -1395,14 +1395,14 @@ mod tests {
 
     #[test]
     fn placing_near_yarn_shows_bigger_range() {
-        let (mut g, _) = with_cat(CatKind::Yarn, GridPos::new(2, 2), 0, 0);
+        let (mut g, _) = with_cat(CatKind::Yarn, GridPos::new(2, 3), 0, 0);
         let base = CatKind::Dart.stats().range_cells;
         let near = (0..g.map.width)
             .flat_map(|x| (0..g.map.height).map(move |y| GridPos::new(x, y)))
             .find(|p| g.can_place(CatKind::Dart, *p).is_ok() && (p.x - 2).abs() + (p.y - 2).abs() <= 2)
             .unwrap();
         assert!((g.range_at(CatKind::Dart, near) - base * YARN_RANGE).abs() < 1e-4);
-        assert_eq!(g.range_at(CatKind::Dart, GridPos::new(28, 14)), base);
+        assert_eq!(g.range_at(CatKind::Dart, GridPos::new(28, 15)), base);
         let id = g.place(CatKind::Dart, near).unwrap();
         assert_eq!(g.cat_stats(id).unwrap().range_cells, g.range_at(CatKind::Dart, near));
     }
@@ -1410,7 +1410,7 @@ mod tests {
     #[test]
     fn targeting_picks_first_last_strong() {
         for (how, want) in [(Targeting::First, 3), (Targeting::Last, 0), (Targeting::Strong, 1)] {
-            let (mut g, id) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 0);
+            let (mut g, id) = with_cat(CatKind::Dart, GridPos::new(2, 3), 0, 0);
             assert!(g.set_target(id, how));
             let ids: Vec<u32> = [(BloonTier::Red, 3.0), (BloonTier::Blue, 4.0), (BloonTier::Red, 5.0), (BloonTier::Red, 6.0)]
                 .iter()
@@ -1419,7 +1419,7 @@ mod tests {
             g.cats_attack();
             assert_eq!(g.projectiles[0].target, Some(ids[want]), "{how:?}");
         }
-        let (mut g, id) = with_cat(CatKind::Tack, GridPos::new(2, 2), 0, 0);
+        let (mut g, id) = with_cat(CatKind::Tack, GridPos::new(2, 3), 0, 0);
         assert!(!g.set_target(id, Targeting::Last));
         g.cats.clear();
         let text = "catpop1|3|100|50|";
@@ -1428,7 +1428,7 @@ mod tests {
 
     #[test]
     fn triple_darts_throw_three() {
-        let (mut g, _) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 3);
+        let (mut g, _) = with_cat(CatKind::Dart, GridPos::new(2, 3), 0, 3);
         for d in [3.0, 4.0, 5.0, 6.0] {
             bloon_at(&mut g, BloonTier::Red, d);
         }
@@ -1439,7 +1439,7 @@ mod tests {
 
     #[test]
     fn hissy_fit_pops_everything_in_range() {
-        let (mut g, _) = with_cat(CatKind::Tack, GridPos::new(2, 2), 3, 0);
+        let (mut g, _) = with_cat(CatKind::Tack, GridPos::new(2, 3), 3, 0);
         for d in [6.0, 7.0, 8.0] {
             bloon_at(&mut g, BloonTier::Red, d);
         }
@@ -1449,7 +1449,7 @@ mod tests {
 
     #[test]
     fn frostbite_pops_and_permafrost_slows() {
-        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 2), 1, 3);
+        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 3), 1, 3);
         let id = bloon_at(&mut g, BloonTier::Green, 7.0);
         g.cats_attack();
         let b = g.bloons.iter().find(|b| b.id == id).unwrap();
@@ -1459,7 +1459,7 @@ mod tests {
 
     #[test]
     fn shatter_pops_neighbours() {
-        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 2), 3, 0);
+        let (mut g, _) = with_cat(CatKind::Ice, GridPos::new(2, 3), 3, 0);
         let a = bloon_at(&mut g, BloonTier::Black, 7.0);
         let b = bloon_at(&mut g, BloonTier::Black, 7.5);
         g.cats_attack(); // freezes (and Ice Storm pops 2 layers each, with shatter)
@@ -1471,14 +1471,14 @@ mod tests {
 
     #[test]
     fn woodpecker_pecks_fast_and_goose_honks() {
-        let (mut g, _) = with_cat(CatKind::Super, GridPos::new(2, 2), 2, 3);
+        let (mut g, _) = with_cat(CatKind::Super, GridPos::new(2, 3), 2, 3);
         bloon_at(&mut g, BloonTier::Ceramic, 6.0);
         for _ in 0..60 {
             g.cats_attack();
         }
         // ~40 pecks in a second: the 10-hit shell is long gone.
         assert!(g.bloons.iter().all(|b| b.tier != BloonTier::Ceramic));
-        let (mut g, _) = with_cat(CatKind::Super, GridPos::new(2, 2), 3, 2);
+        let (mut g, _) = with_cat(CatKind::Super, GridPos::new(2, 3), 3, 2);
         bloon_at(&mut g, BloonTier::FishBlimp, 6.0);
         let mut honked = false;
         for _ in 0..600 {
@@ -1490,14 +1490,14 @@ mod tests {
 
     #[test]
     fn fireworks_and_rockets() {
-        let (mut g, _) = with_cat(CatKind::Bomb, GridPos::new(2, 2), 3, 2);
+        let (mut g, _) = with_cat(CatKind::Bomb, GridPos::new(2, 3), 3, 2);
         bloon_at(&mut g, BloonTier::Red, 7.0);
         g.cats_attack();
         for _ in 0..40 {
             g.move_projectiles();
         }
         assert!(g.events.iter().any(|e| matches!(e, Event::Blast { .. })));
-        let (mut g, _) = with_cat(CatKind::Bomb, GridPos::new(2, 2), 2, 3);
+        let (mut g, _) = with_cat(CatKind::Bomb, GridPos::new(2, 3), 2, 3);
         bloon_at(&mut g, BloonTier::Red, 7.0);
         g.cats_attack();
         assert!(g.projectiles.iter().any(|p| p.kind == ProjectileKind::Rocket));
@@ -1505,7 +1505,7 @@ mod tests {
 
     #[test]
     fn whip_cracks_and_lightning_jumps() {
-        let (mut g, _) = with_cat(CatKind::Whip, GridPos::new(2, 2), 2, 0);
+        let (mut g, _) = with_cat(CatKind::Whip, GridPos::new(2, 3), 2, 0);
         for d in [6.0, 6.3, 8.5, 10.5, 12.5] {
             bloon_at(&mut g, BloonTier::Red, d);
         }
@@ -1519,9 +1519,9 @@ mod tests {
     fn yarn_ball_boosts_nearby_cats_without_stacking() {
         let mut g = Game::new();
         g.money = 1_000_000;
-        let dart = g.place(CatKind::Dart, GridPos::new(2, 2)).unwrap();
+        let dart = g.place(CatKind::Dart, GridPos::new(2, 3)).unwrap();
         let base = g.cat_stats(dart).unwrap();
-        let y1 = g.place(CatKind::Yarn, GridPos::new(4, 2)).unwrap();
+        let y1 = g.place(CatKind::Yarn, GridPos::new(4, 3)).unwrap();
         let boosted = g.cat_stats(dart).unwrap();
         assert!((boosted.range_cells / base.range_cells - YARN_RANGE).abs() < 1e-4);
         for _ in 0..2 {
@@ -1532,7 +1532,7 @@ mod tests {
         assert_eq!((e.pierce, e.damage), (base.pierce + 1, base.damage + 1));
         assert!((base.attack_interval_s / e.attack_interval_s - ZOOMIES_SPEED).abs() < 1e-3);
         // a second Yarn Ball Cat changes nothing
-        g.place(CatKind::Yarn, GridPos::new(2, 4)).unwrap();
+        g.place(CatKind::Yarn, GridPos::new(2, 5)).unwrap();
         assert_eq!(g.cat_stats(dart).unwrap(), e);
         // Fur-ocious lets the dart cat target a frozen bloon
         g.upgrade(y1, 1).unwrap();
@@ -1541,7 +1541,7 @@ mod tests {
 
     #[test]
     fn dino_nugget_bursts_into_fish_with_ketchup() {
-        let (mut g, cat) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 0);
+        let (mut g, cat) = with_cat(CatKind::Dart, GridPos::new(2, 3), 0, 0);
         let id = bloon_at(&mut g, BloonTier::DinoNugget, 6.0);
         for _ in 0..700 {
             g.pop(id);
@@ -1555,7 +1555,7 @@ mod tests {
 
     #[test]
     fn dino_nugget_roars_and_stomps() {
-        let (mut g, _) = with_cat(CatKind::Dart, GridPos::new(2, 2), 0, 0);
+        let (mut g, _) = with_cat(CatKind::Dart, GridPos::new(2, 3), 0, 0);
         bloon_at(&mut g, BloonTier::DinoNugget, 6.0);
         let r = bloon_at(&mut g, BloonTier::Red, 6.5);
         for _ in 0..(ROAR_EVERY_S / DT) as usize + 2 {

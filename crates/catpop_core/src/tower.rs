@@ -253,22 +253,22 @@ mod tests {
     fn placement_rules() {
         let map = Map::from_ascii(TRACK_1).unwrap();
         let mut cats = vec![];
-        assert_eq!(can_place(&map, &cats, GridPos::new(2, 2)), Ok(()));
-        cats.push(Cat { kind: CatKind::Dart, at: GridPos::new(2, 2), cooldown: 0.0 });
+        assert_eq!(can_place(&map, &cats, GridPos::new(2, 3)), Ok(()));
+        cats.push(Cat { kind: CatKind::Dart, at: GridPos::new(2, 3), cooldown: 0.0 });
         // Overlapping by one cell.
-        assert_eq!(can_place(&map, &cats, GridPos::new(3, 3)), Err(PlaceError::Occupied));
+        assert_eq!(can_place(&map, &cats, GridPos::new(3, 4)), Err(PlaceError::Occupied));
         // Right next to it is fine.
-        assert_eq!(can_place(&map, &cats, GridPos::new(4, 2)), Ok(()));
+        assert_eq!(can_place(&map, &cats, GridPos::new(4, 3)), Ok(()));
         // Touching the path (column 8 is path).
-        assert_eq!(can_place(&map, &cats, GridPos::new(7, 2)), Err(PlaceError::NotGrass));
+        assert_eq!(can_place(&map, &cats, GridPos::new(7, 3)), Err(PlaceError::NotGrass));
         // Hanging off the map edge.
-        assert_eq!(can_place(&map, &cats, GridPos::new(31, 0)), Err(PlaceError::NotGrass));
+        assert_eq!(can_place(&map, &cats, GridPos::new(31, 1)), Err(PlaceError::NotGrass));
     }
 
     #[test]
     fn targets_the_bloon_furthest_along() {
         let map = Map::from_ascii(TRACK_1).unwrap();
-        let cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 2), cooldown: 0.0 };
+        let cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 3), cooldown: 0.0 };
         let mut near = Bloon::new(1, BloonTier::Red);
         near.distance = 10.0;
         let mut ahead = Bloon::new(2, BloonTier::Red);
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn cooldown_matches_sheet() {
-        let mut cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 2), cooldown: 0.0 };
+        let mut cat = Cat { kind: CatKind::Dart, at: GridPos::new(2, 3), cooldown: 0.0 };
         let dt = 1.0 / 60.0;
         let mut shots = 0;
         for _ in 0..(60 * 30) {
